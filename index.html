@@ -29,7 +29,7 @@ html,body{height:100%;overflow:hidden;background:#16233a;font-family:Vazirmatn,s
 .res{display:flex;align-items:center;gap:6px;background:rgba(18,26,48,.78);border-radius:14px;padding:3px 12px 3px 6px;font:900 20px Estedad,Vazirmatn}
 .res i{width:28px;height:28px;display:inline-block;background-size:contain;background-repeat:no-repeat;filter:drop-shadow(0 2px 0 rgba(0,0,0,.45))}
 .res .gem{background-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Cpath d='M8 4h16l6 8-14 17L2 12z' fill='%236b22c8'/%3E%3Cpath d='M8 4h16l6 8H2z' fill='%23c98bff'/%3E%3Cpath d='M11 4l5 8 5-8z' fill='%23ead2ff'/%3E%3Cpath d='M2 12h28L16 29z' fill='%238f45e6'/%3E%3Cpath d='M10 12l6 17 6-17z' fill='%23b376ff'/%3E%3Cpath d='M8 4h16l6 8-14 17L2 12z' fill='none' stroke='%232a0b55' stroke-width='1.6' stroke-linejoin='round'/%3E%3C/svg%3E")}
-.res .coin{background-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Ccircle cx='16' cy='17' r='13.5' fill='%23a8640c'/%3E%3Ccircle cx='16' cy='15.5' r='13.5' fill='%23ffc43a'/%3E%3Ccircle cx='16' cy='15.5' r='10' fill='%23e9a72a'/%3E%3Cpath d='M16 7.5l2 5 5-1.6-3 4.6 3 4.6-5-1.6-2 5-2-5-5 1.6 3-4.6-3-4.6 5 1.6z' fill='%23fff0b0'/%3E%3Cpath d='M7 10a10 10 0 0 1 7-5' stroke='%23fff8d8' stroke-width='2' fill='none' stroke-linecap='round'/%3E%3Ccircle cx='16' cy='16' r='13.5' fill='none' stroke='%235a3000' stroke-width='1.4'/%3E%3C/svg%3E")}
+.coin2,.res .coin{background-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Ccircle cx='16' cy='17' r='13.5' fill='%23a8640c'/%3E%3Ccircle cx='16' cy='15.5' r='13.5' fill='%23ffc43a'/%3E%3Ccircle cx='16' cy='15.5' r='10' fill='%23e9a72a'/%3E%3Cpath d='M16 7.5l2 5 5-1.6-3 4.6 3 4.6-5-1.6-2 5-2-5-5 1.6 3-4.6-3-4.6 5 1.6z' fill='%23fff0b0'/%3E%3Cpath d='M7 10a10 10 0 0 1 7-5' stroke='%23fff8d8' stroke-width='2' fill='none' stroke-linecap='round'/%3E%3Ccircle cx='16' cy='16' r='13.5' fill='none' stroke='%235a3000' stroke-width='1.4'/%3E%3C/svg%3E")}
 .res.bump{animation:bump .28s ease-out}
 @keyframes bump{40%{transform:scale(1.22)}}
 #board{position:fixed;top:max(10px,env(safe-area-inset-top));right:12px;z-index:5;pointer-events:none;background:rgba(18,26,48,.7);border-radius:14px;padding:6px 10px;min-width:132px}
@@ -63,6 +63,61 @@ html,body{height:100%;overflow:hidden;background:#16233a;font-family:Vazirmatn,s
 #endList div{display:flex;justify-content:space-between;gap:16px;font:800 17px Vazirmatn;line-height:1.9}
 #endList div.me{color:var(--gold)}
 #loadBar{width:220px;height:10px;border-radius:6px;background:#0c1222;border:1px solid #6d5a20;overflow:hidden}#loadBar i{display:block;height:100%;width:0;background:linear-gradient(90deg,#e9a72a,#ffe9a0);transition:width .2s}
+/* ---------- منوی اصلی ---------- */
+#menu{position:fixed;inset:0;z-index:12;pointer-events:none;display:flex;flex-direction:column;justify-content:space-between}
+#menu > *{pointer-events:auto}
+.mtop{display:flex;justify-content:space-between;align-items:center;padding:max(10px,env(safe-area-inset-top)) 12px 0;gap:8px}
+.chipv{display:flex;align-items:center;gap:6px;background:rgba(18,26,48,.82);border:2px solid rgba(255,211,90,.45);border-radius:16px;padding:3px 12px 3px 6px;font:900 19px Estedad,Vazirmatn;box-shadow:0 3px 0 rgba(0,0,0,.35)}
+.chipv i{width:28px;height:28px;background-size:contain;background-repeat:no-repeat;filter:drop-shadow(0 2px 0 rgba(0,0,0,.45))}
+.tro{background-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Cpath d='M9 4h14v7a7 7 0 0 1-14 0z' fill='%23ffc43a' stroke='%235a3000' stroke-width='1.4'/%3E%3Cpath d='M9 6H4c0 5 2 7 5 7M23 6h5c0 5-2 7-5 7' fill='none' stroke='%23e9a72a' stroke-width='2.2'/%3E%3Cpath d='M14 18h4v5h-4z' fill='%23e9a72a'/%3E%3Cpath d='M9 24h14l1 4H8z' fill='%23b9790f' stroke='%235a3000' stroke-width='1.2'/%3E%3Cpath d='M12 6v4' stroke='%23fff6cf' stroke-width='2' stroke-linecap='round'/%3E%3C/svg%3E")}
+.mtitle{font:900 26px Estedad,Vazirmatn;background:linear-gradient(#fff6cf,#ffd35a 50%,#c98a1c);-webkit-background-clip:text;background-clip:text;color:transparent;filter:drop-shadow(0 2px 0 #3a1c08)}
+.mmid{display:flex;flex-direction:column;align-items:center;gap:2px;margin-top:auto;margin-bottom:6px;pointer-events:none!important}
+.plate{display:flex;align-items:center;gap:8px;background:linear-gradient(#1d3f8f,#142c66);border:3px solid var(--gold2);border-radius:18px;padding:4px 16px;box-shadow:0 5px 0 #0b1a3e,0 8px 18px rgba(0,0,0,.4)}
+.plate h2{font:900 24px Estedad,Vazirmatn;color:var(--cream);text-shadow:0 2px 0 #0b1a3e}
+.lv{min-width:34px;height:34px;border-radius:50%;background:radial-gradient(circle at 35% 30%,#fff3b0,#ffc43a 45%,#b9790f);color:var(--ink);font:900 16px Estedad,Vazirmatn;display:flex;align-items:center;justify-content:center;border:2px solid #5a3000}
+.mmid small{font:800 14px Vazirmatn;text-shadow:0 1px 3px #000;margin-top:4px}
+#roster{display:flex;gap:8px;justify-content:center;padding:6px 8px}
+#roster .r{width:54px;height:54px;border-radius:16px;border:3px solid rgba(255,246,226,.6);background:#efe2c4 center 18%/cover no-repeat;position:relative;box-shadow:0 4px 0 rgba(0,0,0,.35);cursor:pointer;transition:transform .15s}
+#roster .r.sel{border-color:var(--gold);transform:translateY(-6px) scale(1.08);box-shadow:0 0 0 3px rgba(255,211,90,.35),0 6px 0 rgba(0,0,0,.35)}
+#roster .r b{position:absolute;bottom:-8px;left:50%;transform:translateX(-50%);min-width:22px;height:22px;font:900 12px/18px Estedad,Vazirmatn;background:radial-gradient(circle at 35% 30%,#fff3b0,#ffc43a 45%,#b9790f);color:var(--ink);border:2px solid #5a3000;border-radius:50%;text-align:center;white-space:nowrap}
+.up-dot{position:absolute;top:-6px;right:-6px;width:18px;height:18px;border-radius:50%;background:#3fc455;border:2px solid #fff;font:900 12px/14px Vazirmatn;color:#fff;text-align:center}
+.mbot{display:flex;flex-direction:column;align-items:center;gap:8px;padding:4px 12px 8px}
+#mMode{font:800 15px Vazirmatn;color:var(--cream);background:rgba(18,26,48,.85);border:2px solid var(--tq);border-radius:14px;padding:4px 16px;cursor:pointer}
+#mGo{font-size:30px;padding:10px 64px;border-radius:22px;animation:breathe 1.6s ease-in-out infinite}
+@keyframes breathe{50%{transform:scale(1.05)}}
+.tabs{display:flex;background:linear-gradient(#22345e,#141f3a);border-top:2px solid rgba(255,211,90,.35);padding:4px 6px max(6px,env(safe-area-inset-bottom))}
+.tabs button{flex:1;font:900 16px Estedad,Vazirmatn;color:#b9c4dd;background:none;border:none;padding:8px 0;border-radius:12px;cursor:pointer;position:relative}
+.tabs button.on{color:var(--ink);background:linear-gradient(#ffe9a0,#e9a72a);box-shadow:0 3px 0 #7a4a10}
+.sheet{position:fixed;left:0;right:0;bottom:0;max-height:66%;z-index:14;background:linear-gradient(#fff6e2,#f0dcb0);color:var(--ink);border-radius:24px 24px 0 0;border-top:4px solid var(--gold2);box-shadow:0 -10px 30px rgba(0,0,0,.45);padding:10px 12px max(12px,env(safe-area-inset-bottom));overflow-y:auto;animation:sheetIn .3s cubic-bezier(.2,1.3,.4,1)}
+@keyframes sheetIn{from{transform:translateY(100%)}}
+.sheet h3{font:900 20px Estedad,Vazirmatn;text-align:center;margin-bottom:8px}
+.sheet .x{position:absolute;top:8px;left:12px;width:34px;height:34px;border-radius:50%;border:none;background:#d9c59a;font:900 18px Vazirmatn;color:var(--ink);cursor:pointer}
+#hgrid{display:grid;grid-template-columns:repeat(3,1fr);gap:10px}
+.hc{background:#fffaf0;border:3px solid #d9b46a;border-radius:16px;padding:5px;text-align:center;position:relative;cursor:pointer;box-shadow:0 4px 0 #b08a48}
+.hc.sel{border-color:var(--lapis);box-shadow:0 4px 0 #0b1a3e}
+.hc img{width:100%;aspect-ratio:1;object-fit:cover;object-position:50% 18%;border-radius:11px;background:#efe2c4}
+.hc h4{font:900 14px Estedad,Vazirmatn}
+.hc .lv{position:absolute;top:-8px;left:-8px;min-width:28px;height:28px;font-size:13px}
+.cbar{height:14px;border-radius:7px;background:#d9c59a;overflow:hidden;position:relative;margin-top:3px}
+.cbar i{display:block;height:100%;background:linear-gradient(#7fd3ff,#2a78d8)}.cbar.full i{background:linear-gradient(#a6f07a,#3fa83a)}
+.cbar span{position:absolute;inset:0;font:900 10px/14px Vazirmatn;color:#1a1a1a}
+#hdet{margin-top:12px;background:#fffaf0;border:3px solid #d9b46a;border-radius:18px;padding:10px;display:flex;flex-direction:column;gap:6px}
+#hdet .row{display:flex;justify-content:space-between;font:800 15px Vazirmatn}
+#hdet .row b{font-weight:900}#hdet .row em{font-style:normal;color:#2f9a3a;font-weight:900}
+#hUp{align-self:center;font-size:20px;padding:8px 30px}#hUp:disabled{filter:grayscale(1);opacity:.6;cursor:default}
+.mcard{display:flex;align-items:center;gap:10px;background:#fffaf0;border:3px solid #d9b46a;border-radius:16px;padding:10px;margin-bottom:8px;cursor:pointer;box-shadow:0 4px 0 #b08a48}
+.mcard.on{border-color:var(--tq);box-shadow:0 4px 0 #1b7a74}.mcard.soon{opacity:.55;cursor:default}
+.mcard h4{font:900 17px Estedad,Vazirmatn}.mcard p{font:600 13px Vazirmatn;color:#6b4a2a}
+.mcard .tag2{margin-right:auto;font:900 12px Vazirmatn;background:#6b4a2a;color:#fff;border-radius:8px;padding:1px 8px}
+/* پایان مسابقه */
+#end{background:radial-gradient(ellipse at 50% 40%,rgba(29,63,143,.55),rgba(10,16,32,.82) 75%)}
+#endBox{background:rgba(255,246,226,.08);border-radius:18px;padding:10px 16px;min-width:280px;display:flex;flex-direction:column;gap:8px}
+.rew{display:flex;gap:10px;justify-content:center;flex-wrap:wrap}
+.rew .it{display:flex;align-items:center;gap:6px;background:rgba(18,26,48,.8);border:2px solid rgba(255,211,90,.45);border-radius:14px;padding:4px 12px;font:900 20px Estedad,Vazirmatn;animation:pop .4s cubic-bezier(.2,1.6,.4,1) both}
+.rew .it i{width:26px;height:26px;background-size:contain;background-repeat:no-repeat}
+.rew .card2{width:58px;text-align:center;animation:pop .4s cubic-bezier(.2,1.6,.4,1) both}
+.rew .card2 div{width:58px;height:58px;border-radius:12px;border:3px solid var(--gold2);background:#efe2c4 center 18%/cover}
+.rew .card2 b{font:900 15px Estedad,Vazirmatn;color:#7fd3ff}
 @media (max-width:520px){.screen h1{font-size:48px}#board{min-width:112px}#board div{font-size:12px}.card{width:118px}}
 </style>
 <script type="importmap">{"imports":{"three":"./lib/three.module.min.js","three/addons/":"./lib/addons/"}}</script>
@@ -79,13 +134,15 @@ html,body{height:100%;overflow:hidden;background:#16233a;font-family:Vazirmatn,s
 <div id="pick" class="hide"></div>
 
 <div id="loading" class="screen"><h1>تیم قهرمان</h1><div id="loadBar"><i></i></div><p id="loadTxt">بارگذاری قهرمان‌ها…</p></div>
-<div id="start" class="screen hide">
-  <h1>تیم قهرمان</h1>
-  <p>قهرمان اولت را انتخاب کن. در باغ سکه جمع کن، صندوقچه باز کن تا گروهت بزرگ شود. سه قهرمان یکسان یک قهرمان <b>زرین</b> می‌سازند. آخر بازی، هر کس گوهر بیشتری داشته باشد برنده است.</p>
-  <div id="heroRow"></div>
-  <button class="btn" id="go">شروع نبرد</button>
+<div id="menu" class="hide">
+  <div class="mtop"><div class="chipv"><i class="tro"></i><span id="mTro">۰</span></div><div class="mtitle">تیم قهرمان</div><div class="chipv"><i class="coin2"></i><span id="mCoins">۰</span></div></div>
+  <div class="mmid"><div class="plate"><div class="lv" id="mLv">۱</div><h2 id="mName">رستم</h2></div><small id="mRole"></small></div>
+  <div class="mbot"><div id="roster"></div><button id="mMode">نبرد کلاسیک ▾</button><button class="btn" id="mGo">نبرد!</button></div>
+  <nav class="tabs"><button data-t="heroes">قهرمان‌ها</button><button data-t="play" class="on">نبرد</button></nav>
 </div>
-<div id="end" class="screen hide"><h1 id="endT">پایان</h1><div id="endList"></div><button class="btn" id="again">دوباره</button></div>
+<div id="heroes" class="sheet hide"><button class="x" data-close>✕</button><h3>قهرمان‌ها</h3><div id="hgrid"></div><div id="hdet"></div></div>
+<div id="modes" class="sheet hide"><button class="x" data-close>✕</button><h3>حالت بازی</h3><div id="mlist"></div></div>
+<div id="end" class="screen hide"><h1 id="endT">پایان</h1><div id="endBox"><div class="rew" id="endRew"></div><div class="rew" id="endCards"></div><div id="endList"></div></div><button class="btn" id="again">ادامه</button></div>
 
 <script type="module" src="src/game.js"></script>
 </body>

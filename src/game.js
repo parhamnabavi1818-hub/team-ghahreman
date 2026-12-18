@@ -11,6 +11,8 @@ import { toon, toonify, addRim, addTeamRim, addOutline } from './style3d.js';
 import { attachProp } from './props.js';
 import { buildClips } from './motion.js';
 import { initLoot, makeLoot, teamRingTex } from './loot.js';
+import { P, save, MODES, NEED_CARDS, NEED_COINS, canUp, upgrade, isMax, levels, avgLv, mul, reward } from './profile.js';
+import { POOL_R } from './layout.js';
 
 const $ = id => document.getElementById(id);
 const Q = new URLSearchParams(location.search);
@@ -40,7 +42,7 @@ addEventListener('resize', resize); resize();
 const toonMat = (c, extra = {}) => { const m = new THREE.MeshToonMaterial(Object.assign({ color: c }, extra)); return m; };
 
 const world = new THREE.Group(); scene.add(world);
-initLoot(renderer); buildGarden(world, LOW); initFX(scene);
+const ENVT = initLoot(renderer); buildGarden(world, LOW); initFX(scene);
 
 // ---------- بارگذاری مدل‌ها ----------
 const ASSET = {}, loader = new GLTFLoader();
@@ -237,9 +239,15 @@ function readInput() {
 // ---------- حلقه‌ی بازی ----------
 let paused = false, sim = null, acc = 0, last = 0, camPos = new THREE.Vector3(0, 30, 30), camLook = new THREE.Vector3(), camLead = new THREE.Vector3(), started = false, startKey = 'rostam';
 if (Q.has('hero') && HEROES[Q.get('hero')]) startKey = Q.get('hero');   // آزمون: ?hero=zal&auto
+function clearMatch() {
+  for (const v of VIEW.values()) scene.remove(v.root); VIEW.clear(); for (const v of DEAD) scene.remove(v.root); DEAD.length = 0; for (const p of PK.values()) scene.remove(p.g); PK.clear(); for (const c of CH) c && scene.remove(c.g); CH.length = 0; for (const f of FLY) scene.remove(f.m); FLY.length = 0;
+  for (const f of FX) scene.remove(f.m); FX.length = 0; tags.querySelectorAll('.tag').forEach(t => t.remove()); tagEls.length = 0; chestTag.className = 'ctag hide';
+  fogMesh.visible = fogWall.visible = false; ['top', 'res', 'board'].forEach(i => $(i).classList.add('hide')); sim = null;
+}
 function newMatch() {
-  for (const v of VIEW.values()) scene.remove(v.root); VIEW.clear(); for (const p of PK.values()) scene.remove(p.g); PK.clear(); for (const c of CH) c && scene.remove(c.g); CH.length = 0; for (const f of FLY) scene.remove(f.m); FLY.length = 0;
-  sim = new Match(Q.has('seed') ? +Q.get('seed') : (Date.now() & 0xffff), { start: startKey, event: Q.get('event') || undefined, allBots: Q.has('auto') });
+  clearMatch(); stageOff();
+  const mode = MODES[P.mode] && !MODES[P.mode].soon ? MODES[P.mode] : MODES.classic;
+  sim = new Match(Q.has('seed') ? +Q.get('seed') : (Date.now() & 0xffff), { start: startKey, event: Q.get('event') || undefined, allBots: Q.has('auto'), sec: Q.has('auto') ? undefined : mode.sec, lv: levels(), botLv: Math.max(1, Math.round(avgLv())) });
   for (const u of sim.units.values()) makeUnit(u); for (const pk of sim.pickups) makePickup(pk); for (const ch of sim.chests) makeChest(ch);
   tags.querySelectorAll('.tag').forEach(t => t.remove()); tagEls.length = 0;
   for (const p of sim.players) { const t = document.createElement('div'); t.className = 'tag'; t.style.color = p.color; tags.appendChild(t); tagEls.push(t); }
@@ -285,6 +293,10 @@ function endMatch(rank) {
   const pos = rank.indexOf(0);
   setTimeout(() => {
     $('endT').textContent = pos === 0 ? 'پیروز شدی!' : pos < 3 ? `نفر ${fa(pos + 1)} شدی` : `نفر ${fa(pos + 1)}`;
+    const me = sim.players[0], keys = me.units.map(id => sim.units.get(id)?.key).filter(Boolean);
+    const R = Q.has('auto') ? null : reward(pos, me.gems, keys.length ? keys : [startKey]);
+    $('endRew').innerHTML = R ? `<div class="it"><i class="coin2"></i><span dir="ltr">+${fa(R.coins)}</span></div><div class="it" style="animation-delay:.12s"><i class="tro"></i><span dir="ltr">${R.tro >= 0 ? '+' : '−'}${fa(Math.abs(R.tro))}</span></div>` : '';
+    $('endCards').innerHTML = R ? Object.entries(R.cards).map(([k, n], i) => `<div class="card2" style="animation-delay:${0.25 + i * 0.1}s"><div style="background-image:url(art/${HEROES[k].art})"></div><b dir="ltr">+${fa(n)}</b></div>`).join('') : '';
     $('endList').innerHTML = rank.map((id, i) => { const p = sim.players[id]; return `<div class="${id === 0 ? 'me' : ''}"><span>${fa(i + 1)}. ${p.name}</span><span>${fa(p.gems)} گوهر</span></div>`; }).join('');
     $('end').classList.remove('hide');
   }, 1800);
@@ -298,6 +310,7 @@ function frame(now) {
   requestAnimationFrame(frame);
   if (frame.freeze) return;   // برای عکس‌گیری آزمون: دوربین دستی
   const dt = Math.min(0.05, (now - last) / 1000 || 0.016); last = now;
+  if (STG.on) { stageFrame(dt, now); renderer.render(scene, camera); return; }
   if (sim && started && !paused) {
     const me = sim.players[0];
     if (!me.bot) { const [x, z] = readInput(); me.ix = x; me.iz = z; }
@@ -306,7 +319,7 @@ function frame(now) {
     if (me.pick) { const bar = $('pick').querySelectorAll('.bar i'); bar.forEach(b => b.style.width = (me.pickT / 8 * 100) + '%'); }
     // زمان و منابع
     const L = Math.ceil(sim.left), fr = sim.fogR();
-    $('timer').textContent = fa(Math.floor(L / 60)) + ':' + fa(String(L % 60).padStart(2, '0')); $('timer').classList.toggle('fog', sim.left <= RULES.fogStart);
+    $('timer').textContent = fa(Math.floor(L / 60)) + ':' + fa(String(L % 60).padStart(2, '0')); $('timer').classList.toggle('fog', sim.left <= sim.fogStart);
     $('gems').textContent = fa(me.gems); $('coins').textContent = fa(me.coins);
     if ((frame.bt = (frame.bt || 0) - dt) <= 0) { frame.bt = 0.5; rankBoard(); }
     fogMesh.visible = fogWall.visible = fr < RULES.arenaR; if (fogMesh.visible) { fogMesh.scale.setScalar(fr); fogWall.scale.set(fr, 1, fr); }
@@ -392,23 +405,99 @@ function frame(now) {
   renderer.render(scene, camera);
 }
 
+// ---------- صحنه‌ی منو: قهرمان انتخابی روی سکوی کاشی کنار حوض ----------
+const STG = { on: false, v: null, key: null, t: 0, pos: new THREE.Vector3(0, 0, POOL_R + 3.6) };
+{
+  const tT = (() => { const c = document.createElement('canvas'); c.width = 256; c.height = 32; const g = c.getContext('2d'); g.fillStyle = '#1d4c9e'; g.fillRect(0, 0, 256, 32); for (let i = 0; i < 16; i++) { g.fillStyle = i % 2 ? '#2fb7b0' : '#f4ead2'; g.beginPath(); g.moveTo(i * 16 + 8, 6); g.lineTo(i * 16 + 15, 16); g.lineTo(i * 16 + 8, 26); g.lineTo(i * 16 + 1, 16); g.fill(); g.fillStyle = '#ffd35a'; g.fillRect(i * 16 + 6, 14, 4, 4); } const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; t.wrapS = THREE.RepeatWrapping; t.repeat.x = 3; return t; })();
+  const ped = new THREE.Group(), gold = new THREE.MeshStandardMaterial({ color: '#ffc43a', metalness: 0.9, roughness: 0.3, envMap: ENVT });
+  const side = new THREE.Mesh(new THREE.CylinderGeometry(1.35, 1.45, 0.34, 48, 1, true), new THREE.MeshLambertMaterial({ map: tT })); side.position.y = 0.17;
+  const top = new THREE.Mesh(new THREE.CylinderGeometry(1.36, 1.36, 0.06, 48), new THREE.MeshLambertMaterial({ color: '#f1e6cc' })); top.position.y = 0.34;
+  const r1 = new THREE.Mesh(new THREE.TorusGeometry(1.36, 0.05, 8, 64).rotateX(Math.PI / 2), gold); r1.position.y = 0.37;
+  const r2 = new THREE.Mesh(new THREE.TorusGeometry(1.45, 0.05, 8, 64).rotateX(Math.PI / 2), gold); r2.position.y = 0.02;
+  for (const m of [side, top]) { m.receiveShadow = true; m.castShadow = true; }
+  ped.add(side, top, r1, r2); ped.position.copy(STG.pos); ped.visible = false; scene.add(ped); STG.ped = ped;
+}
+function stageHero(key) {
+  if (STG.v) { STG.ped.remove(STG.v.root); STG.v = null; }
+  const info = HEROES[key], src = ASSET[info.model]; if (!src) return;
+  const root = new THREE.Group(), body = SkeletonUtils.clone(src.scene); if (info.prop) attachProp(body, info.prop);
+  body.traverse(o => { if (!o.isMesh) return; o.frustumCulled = false; o.castShadow = true; o.material = unitMat(o.material, info.model + '|stage', '#ffe9a0', false); });
+  const h = info.h * VIS * 1.05; fitModel(body, info.model, h); if (!LOW) addOutline(body, 0.0028, '#1a0e06');
+  root.add(body); root.position.y = 0.37; STG.ped.add(root);
+  const mixer = new THREE.AnimationMixer(body), acts = {}; for (const c of src.animations || []) acts[c.name] = mixer.clipAction(c);
+  STG.v = { root, body, mixer, acts, cur: null, h, bs: body.scale.clone(), by: body.position.y, drop: 1 }; STG.key = key;
+  play(STG.v, 'idle'); burst(STG.pos.x, 1.4, STG.pos.z, '#fff0b8', 18, 3); sfx('pick');
+}
+function stageOn() { STG.on = true; STG.ped.visible = true; if (STG.key !== P.sel || !STG.v) stageHero(P.sel); }
+function stageOff() { STG.on = false; STG.ped.visible = false; }
+function stageFrame(dt, now) {
+  STG.t += dt; const v = STG.v;
+  if (v) {
+    v.mixer.update(dt);
+    if (v.drop > 0) { v.drop = Math.max(0, v.drop - dt * 2.4); const k = v.drop; v.body.position.y = v.by + k * k * 3.2; if (k === 0) { dust(STG.pos.x, STG.pos.z + 0.4); dust(STG.pos.x + 0.5, STG.pos.z); v.land = 0.18; } }
+    if (v.land > 0) { v.land -= dt; const k = Math.max(0, v.land) / 0.18; v.body.scale.set(v.bs.x * (1 + 0.15 * k), v.bs.y * (1 - 0.13 * k), v.bs.z * (1 + 0.15 * k)); }
+    v.root.rotation.y = Math.sin(STG.t * 0.5) * 0.35;
+    if (v.once > 0 && (v.once -= dt) <= 0) play(v, 'idle');
+  }
+  const open = !$('heroes').classList.contains('hide') || !$('modes').classList.contains('hide'); STG.sk = (STG.sk || 0) + ((open ? 1 : 0) - (STG.sk || 0)) * damp(6, dt);
+  const k = STG.sk, por = innerWidth < innerHeight, d = (por ? 7.4 : 6.2) + k * 5.5, sw = Math.sin(STG.t * 0.25) * 0.6;   // پنجره‌ی پایین باز: قهرمان بالای صفحه
+  camera.position.set(STG.pos.x + sw, (por ? 3.0 : 2.4) + k * 1.6, STG.pos.z + d); camera.lookAt(STG.pos.x, (por ? 1.05 : 1.5) - k * (por ? 3.0 : 1.2), STG.pos.z);
+  placeSun(STG.pos.x, STG.pos.z - 2);
+  const PX = renderer.domElement.height / (2 * Math.tan(camera.fov * Math.PI / 360)); world.userData.tick?.(now / 1000, PX); updateFX(dt, PX);
+  if (world.userData.focus) world.userData.focus.set(0, 0, -999);
+}
+// ---------- منو ----------
+const heroArt = k => 'art/' + HEROES[k].art;
+function showMenu() {
+  $('menu').classList.remove('hide'); stageOn(); renderMenu();
+}
+function hideMenu() { $('menu').classList.add('hide'); for (const id of ['heroes', 'modes']) $(id).classList.add('hide'); }
+function renderMenu() {
+  $('mTro').textContent = fa(P.trophies); $('mCoins').textContent = fa(P.coins);
+  const h = HEROES[P.sel]; $('mName').textContent = h.fa; $('mLv').textContent = fa(P.heroes[P.sel].lv); $('mRole').textContent = h.role;
+  $('mMode').textContent = MODES[P.mode].fa + ' ▾';
+  const ro = $('roster'); ro.innerHTML = '';
+  for (const k of HERO_KEYS) { const d = document.createElement('div'); d.className = 'r' + (k === P.sel ? ' sel' : ''); d.style.backgroundImage = `url(${heroArt(k)})`; d.innerHTML = `<b>${fa(P.heroes[k].lv)}</b>${canUp(k) ? '<span class="up-dot">↑</span>' : ''}`; d.onclick = () => pickHero(k); ro.appendChild(d); }
+  const tb = document.querySelector('.tabs [data-t=heroes]'); tb.innerHTML = 'قهرمان‌ها' + (HERO_KEYS.some(canUp) ? ' <span class="up-dot" style="position:static;display:inline-block">↑</span>' : '');
+}
+function pickHero(k) { if (P.sel === k) return; P.sel = k; startKey = k; save(); stageHero(k); renderMenu(); if (!$('heroes').classList.contains('hide')) renderHeroes(); }
+function renderHeroes() {
+  const g = $('hgrid'); g.innerHTML = '';
+  for (const k of HERO_KEYS) {
+    const H = P.heroes[k], need = NEED_CARDS[H.lv] || 0, full = isMax(k) || H.cards >= need, c = document.createElement('div');
+    c.className = 'hc' + (k === P.sel ? ' sel' : '');
+    c.innerHTML = `<div class="lv">${fa(H.lv)}</div>${canUp(k) ? '<span class="up-dot">↑</span>' : ''}<img src="${heroArt(k)}"><h4>${HEROES[k].fa}</h4><div class="cbar${full ? ' full' : ''}"><i style="width:${isMax(k) ? 100 : Math.min(100, H.cards / need * 100)}%"></i><span>${isMax(k) ? 'بیشینه' : fa(H.cards) + '/' + fa(need)}</span></div>`;
+    c.onclick = () => pickHero(k); g.appendChild(c);
+  }
+  const k = P.sel, H = P.heroes[k], hh = HEROES[k], a = mul(H.lv), b = mul(H.lv + 1), mx = isMax(k);
+  $('hdet').innerHTML = `<div class="row"><b>${hh.fa} — سطح ${fa(H.lv)}</b><span>${hh.role}</span></div>
+    <div class="row"><span>جان</span><span>${fa(Math.round(hh.hp * a))}${mx ? '' : ` <em>← ${fa(Math.round(hh.hp * b))}</em>`}</span></div>
+    <div class="row"><span>آسیب هر ضربه</span><span>${fa(Math.round(hh.dmg * a))}${mx ? '' : ` <em>← ${fa(Math.round(hh.dmg * b))}</em>`}</span></div>
+    ${mx ? '<div class="row"><b>به بالاترین سطح رسیده</b></div>' : `<button class="btn" id="hUp" ${canUp(k) ? '' : 'disabled'}>ارتقا • ${fa(NEED_COINS[H.lv])} سکه</button>
+    ${H.cards < NEED_CARDS[H.lv] ? `<div class="row" style="justify-content:center"><span>${fa(NEED_CARDS[H.lv] - H.cards)} کارت دیگر لازم است (از جایزه‌ی نبردها)</span></div>` : P.coins < NEED_COINS[H.lv] ? `<div class="row" style="justify-content:center"><span>${fa(NEED_COINS[H.lv] - P.coins)} سکه‌ی دیگر لازم است</span></div>` : ''}`}`;
+  const up = $('hUp'); if (up) up.onclick = () => { if (!upgrade(k)) return; sfx('merge'); pillar(STG.pos.x, STG.pos.z); burst(STG.pos.x, 1.6, STG.pos.z, '#ffd35a', 34, 5); if (STG.v) { play(STG.v, 'win', true); STG.v.once = 1.4; STG.v.land = 0.18; } renderMenu(); renderHeroes(); };
+}
+function openSheet(id) { for (const x of ['heroes', 'modes']) $(x).classList.toggle('hide', x !== id); document.querySelectorAll('.tabs button').forEach(b => b.classList.toggle('on', (b.dataset.t === 'heroes') === (id === 'heroes'))); if (id === 'heroes') renderHeroes(); if (id === 'modes') renderModes(); }
+function closeSheets() { openSheet(null); }
+function renderModes() {
+  const l = $('mlist'); l.innerHTML = '';
+  for (const [k, m] of Object.entries(MODES)) { const d = document.createElement('div'); d.className = 'mcard' + (k === P.mode ? ' on' : '') + (m.soon ? ' soon' : ''); d.innerHTML = `<div><h4>${m.fa}</h4><p>${m.d}</p></div>${m.soon ? '<span class="tag2">به‌زودی</span>' : ''}`; if (!m.soon) d.onclick = () => { P.mode = k; save(); renderMenu(); closeSheets(); }; l.appendChild(d); }
+}
+
 // ---------- شروع ----------
 (async () => {
   await loadAll(p => { $('loadBar').firstElementChild.style.width = Math.round(p * 100) + '%'; });
   $('loading').classList.add('hide');
-  const row = $('heroRow');
-  for (const k of HERO_KEYS) {
-    const h = HEROES[k], c = document.createElement('div'); c.className = 'card' + (k === startKey ? ' sel' : '');
-    c.innerHTML = `<img src="art/${h.art}" onerror="this.style.visibility='hidden'"><h3>${h.fa}</h3><small>${h.role}</small>`;
-    c.onclick = () => { startKey = k; row.querySelectorAll('.card').forEach(x => x.classList.remove('sel')); c.classList.add('sel'); };
-    row.appendChild(c);
-  }
-  $('go').onclick = () => { $('start').classList.add('hide'); newMatch(); };
-  $('again').onclick = () => { $('end').classList.add('hide'); $('start').classList.remove('hide'); };
-  if (Q.has('auto')) { $('go').onclick(); } else $('start').classList.remove('hide');
+  if (!Q.has('hero')) startKey = P.sel;
+  $('mGo').onclick = () => { sfx('pick'); hideMenu(); startKey = P.sel; newMatch(); };
+  $('mMode').onclick = () => openSheet('modes');
+  document.querySelectorAll('.tabs button').forEach(b => b.onclick = () => b.dataset.t === 'heroes' ? openSheet('heroes') : closeSheets());
+  document.querySelectorAll('[data-close]').forEach(b => b.onclick = closeSheets);
+  $('again').onclick = () => { $('end').classList.add('hide'); clearMatch(); started = false; showMenu(); };
+  if (Q.has('auto')) newMatch(); else showMenu();
   requestAnimationFrame(frame);
-  window.TG = { get sim() { return sim; }, scene, camera, VIEW, renderer,
+  window.TG = { get sim() { return sim; }, scene, camera, VIEW, renderer, P, openSheet, showMenu,
     freeze(v) { frame.freeze = v; },
     pause(v) { paused = v; if (!v) last = performance.now(); },
-    back() { if (!$('pick').classList.contains('hide')) { return false; } if (started) return true; if (!$('end').classList.contains('hide')) { $('again').onclick(); return true; } return false; } };
+    back() { if (!$('pick').classList.contains('hide')) { return false; } if (started) return true; if (!$('heroes').classList.contains('hide') || !$('modes').classList.contains('hide')) { closeSheets(); return true; } if (!$('end').classList.contains('hide')) { $('again').onclick(); return true; } return false; } };
 })();

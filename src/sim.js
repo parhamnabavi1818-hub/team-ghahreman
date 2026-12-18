@@ -12,7 +12,8 @@ const clampLen = (x, z, m) => { const l = Math.hypot(x, z); return l > m ? [x / 
 
 export class Match {
   constructor(seed = 1, opts = {}) {
-    this.r = rng(seed); this.t = 0; this.left = R.matchSec; this.over = false; this.ev = [];
+    this.r = rng(seed); this.t = 0; this.sec = opts.sec || R.matchSec; this.left = this.sec; this.over = false; this.ev = [];
+    this.lv = opts.lv || {}; this.botLv = opts.botLv || 1; this.fogStart = R.fogStart * Math.min(1, this.sec / R.matchSec);   // سطح قهرمان‌های بازیکن و ربات‌ها
     this.nextId = 1; this.units = new Map(); this.pickups = []; this.chests = []; this.camps = [];
     this.event = opts.event ? EVENTS.find(e => e.k === opts.event) : EVENTS[Math.floor(this.r() * EVENTS.length)];
     this.bossDone = new Set(); this.rainT = 15; this.coinT = 3;
@@ -37,12 +38,13 @@ export class Match {
     this.ev.push({ type: 'event', e: this.event });
   }
   randPoint(a, b) { const ang = this.r() * Math.PI * 2, rr = R.arenaR * (a + (b - a) * Math.sqrt(this.r())); return [Math.cos(ang) * rr, Math.sin(ang) * rr]; }
-  fogR() { return this.left > R.fogStart ? R.arenaR + 2 : R.fogTo + (R.fogFrom - R.fogTo) * (this.left / R.fogStart); }
+  fogR() { return this.left > this.fogStart ? R.arenaR + 2 : R.fogTo + (R.fogFrom - R.fogTo) * (this.left / this.fogStart); }
+  lvMul(p, key) { const l = p.id === 0 && !p.bot ? (this.lv[key] || 1) : this.botLv; return 1 + 0.1 * (l - 1); }
   chestCost(p) { return Math.max(1, Math.min(R.chestMax, R.chestCost + p.opened * R.chestStep) - (this.event.k === 'cheap' ? 1 : 0)); }
 
   addHero(p, key, gold, x, z) {
-    const h = HEROES[key], k = gold ? GOLD.hp : 1;
-    const u = { id: this.nextId++, kind: 'hero', key, gold: !!gold, owner: p.id, x: x ?? p.x, z: z ?? p.z, hp: h.hp * k, max: h.hp * k, cd: this.r() * 0.5, hits: 0, tgt: 0, tgtT: 0, busy: 0, fx: p.fx, fz: p.fz, moving: false };
+    const h = HEROES[key], m = this.lvMul(p, key), k = (gold ? GOLD.hp : 1) * m;
+    const u = { id: this.nextId++, kind: 'hero', key, gold: !!gold, owner: p.id, x: x ?? p.x, z: z ?? p.z, hp: h.hp * k, max: h.hp * k, m, cd: this.r() * 0.5, hits: 0, tgt: 0, tgtT: 0, busy: 0, fx: p.fx, fz: p.fz, moving: false };
     this.units.set(u.id, u); p.units.push(u.id);
     this.ev.push({ type: 'spawn', id: u.id }); return u;
   }
@@ -53,7 +55,7 @@ export class Match {
   }
   stat(u) {
     if (u.kind === 'foe') return FOES[u.key];
-    const h = HEROES[u.key]; return u.gold ? Object.assign({}, h, { dmg: h.dmg * GOLD.dmg, heal: (h.heal || 0) * GOLD.dmg }) : h;
+    const h = HEROES[u.key], m = u.m || 1; return u.gold || m !== 1 ? Object.assign({}, h, { dmg: h.dmg * m * (u.gold ? GOLD.dmg : 1), heal: (h.heal || 0) * m * (u.gold ? GOLD.dmg : 1) }) : h;
   }
   dropAt(type, x, z, n = 1) {
     for (let i = 0; i < n; i++) {
@@ -67,8 +69,8 @@ export class Match {
   // ---------------------------------------------------------------------------------------------
   step(dt) {
     if (this.over) return;
-    this.t += dt; this.left = Math.max(0, R.matchSec - this.t);
-    for (const at of R.bossAt) if (this.left <= at && !this.bossDone.has(at)) { this.bossDone.add(at); this.addFoe('divSepid', BOSS_HOME.x, BOSS_HOME.z, { x: BOSS_HOME.x, z: BOSS_HOME.z }); this.ev.push({ type: 'boss' }); }
+    this.t += dt; this.left = Math.max(0, this.sec - this.t);
+    for (const at0 of R.bossAt) { const at = at0 * this.sec / R.matchSec; if (this.left <= at && !this.bossDone.has(at)) { this.bossDone.add(at); this.addFoe('divSepid', BOSS_HOME.x, BOSS_HOME.z, { x: BOSS_HOME.x, z: BOSS_HOME.z }); this.ev.push({ type: 'boss' }); } }
     if (this.event.k === 'simorgh' && (this.rainT -= dt) <= 0) { this.rainT = 15; const fr = this.fogR() / R.arenaR; for (let i = 0; i < 3; i++) this.dropAt('gem', ...this.randPoint(0.05, Math.min(0.9, fr * 0.9))); this.ev.push({ type: 'rain' }); }
     for (const c of this.camps) {
       const had = c.ids.length; c.ids = c.ids.filter(id => this.units.has(id)); if (had && !c.ids.length) this.dropAt('gem', c.x, c.z);
