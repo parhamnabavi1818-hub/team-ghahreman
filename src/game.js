@@ -10,6 +10,7 @@ import { HEROES, HERO_KEYS, FOES, GOLD, RULES, fa } from './data.js';
 import { toon, toonify, addRim, addTeamRim, addOutline } from './style3d.js';
 import { attachProp } from './props.js';
 import { buildClips } from './motion.js';
+import { initLoot, makeLoot, teamRingTex } from './loot.js';
 
 const $ = id => document.getElementById(id);
 const Q = new URLSearchParams(location.search);
@@ -39,7 +40,7 @@ addEventListener('resize', resize); resize();
 const toonMat = (c, extra = {}) => { const m = new THREE.MeshToonMaterial(Object.assign({ color: c }, extra)); return m; };
 
 const world = new THREE.Group(); scene.add(world);
-buildGarden(world, LOW); initFX(scene);
+initLoot(renderer); buildGarden(world, LOW); initFX(scene);
 
 // ---------- بارگذاری مدل‌ها ----------
 const ASSET = {}, loader = new GLTFLoader();
@@ -83,7 +84,7 @@ function fitHeight(o, h) { const b = new THREE.Box3().setFromObject(o), sz = b.m
 // ---------- نمایش یگان‌ها ----------
 const VIEW = new Map();   // id → {root, mixer, acts, cur, ...}
 const blobG = new THREE.CircleGeometry(0.55, 16), blobM = new THREE.MeshBasicMaterial({ color: '#1a2a10', transparent: true, opacity: 0.16, depthWrite: false });
-const ringG = new THREE.RingGeometry(0.5, 0.66, 24);
+const ringG = new THREE.PlaneGeometry(1.5, 1.5);
 function makeUnit(u) {
   const isHero = u.kind === 'hero', info = isHero ? HEROES[u.key] : FOES[u.key], src = ASSET[info.model];
   const root = new THREE.Group();
@@ -96,7 +97,7 @@ function makeUnit(u) {
   if (!LOW && isHero) addOutline(body, 0.0028, '#1a0e06');
   root.add(body);
   const blob = new THREE.Mesh(blobG, blobM); blob.rotation.x = -Math.PI / 2; blob.position.y = 0.03; blob.scale.setScalar(h / 1.5); root.add(blob);
-  if (isHero) { const ring = new THREE.Mesh(ringG, new THREE.MeshBasicMaterial({ color: u.gold ? '#ffd35a' : p.color, transparent: true, opacity: 0.85, depthWrite: false })); ring.rotation.x = -Math.PI / 2; ring.position.y = 0.04; ring.scale.setScalar(u.gold ? 1.4 : 1); root.add(ring); }
+  if (isHero) { const ring = new THREE.Mesh(ringG, new THREE.MeshBasicMaterial({ map: teamRingTex(), color: u.gold ? '#ffd35a' : p.color, transparent: true, opacity: 0.95, depthWrite: false })); ring.rotation.x = -Math.PI / 2; ring.position.y = 0.04; ring.scale.setScalar(u.gold ? 1.4 : 1); root.add(ring); }
   let mixer = null, acts = {};
   if (src && src.animations && src.animations.length) {
     mixer = new THREE.AnimationMixer(body);
@@ -137,10 +138,8 @@ function sparkle(col) {
 }
 
 // ---------- سکه، گوهر، صندوقچه ----------
-const coinG = new THREE.CylinderGeometry(0.34, 0.34, 0.12, 20), coinM = [new THREE.MeshToonMaterial({ color: '#c46a00', emissive: '#5a2a00', emissiveIntensity: 0.3 }), new THREE.MeshToonMaterial({ color: '#ffb000', emissive: '#a05a00', emissiveIntensity: 0.35 }), new THREE.MeshToonMaterial({ color: '#ffb000', emissive: '#a05a00', emissiveIntensity: 0.35 })];
-const gemG = new THREE.OctahedronGeometry(0.36), gemM = new THREE.MeshToonMaterial({ color: '#c58cff', emissive: '#6b2bc2', emissiveIntensity: 0.7 });
 const PK = new Map();
-function makePickup(pk) { const m = new THREE.Mesh(pk.type === 'coin' ? coinG : gemG, pk.type === 'coin' ? coinM : gemM); if (pk.type === 'coin') m.rotation.x = Math.PI / 2; m.position.set(pk.x, 0.6, pk.z); scene.add(m); PK.set(pk.id, { m, t: 0, type: pk.type }); }
+function makePickup(pk, born) { const L = makeLoot(pk.type); L.g.position.set(pk.x, 0, pk.z); scene.add(L.g); PK.set(pk.id, { g: L.g, m: L.m, sh: L.sh, t: born ? 0 : 1, type: pk.type, ph: pk.id * 1.7 }); }
 const CH = [];
 // صندوقچه: همان صندوقچه‌های نقاشی‌شده‌ی بازی‌های پیشین (چوبی، نقره، طلا، گوهر، شاهی، درفش، هدیه) رو به دوربین
 const CHEST_T = {}, texL = new THREE.TextureLoader();
@@ -181,6 +180,8 @@ const v3 = new THREE.Vector3();
 function toScreen(x, y, z) { v3.set(x, y, z).project(camera); return [(v3.x + 1) / 2 * innerWidth, (1 - v3.y) / 2 * innerHeight, v3.z < 1]; }
 function floatText(x, y, z, txt, cls) { if (tags.childElementCount > 60) return; const [sx, sy, ok] = toScreen(x, y, z); if (!ok) return; const d = document.createElement('div'); d.className = 'dmg ' + (cls || ''); d.textContent = txt; d.style.left = sx + 'px'; d.style.top = sy + 'px'; tags.appendChild(d); setTimeout(() => d.remove(), 800); }
 let bannerT = 0, toastT = 0;
+// شمارنده‌ی بالای صفحه با رسیدن سکه/گوهر می‌پرد
+function bump(id) { const el = $(id)?.parentElement; if (!el) return; el.classList.remove('bump'); void el.offsetWidth; el.classList.add('bump'); }
 function banner(t, d, sec = 2.6) { $('bT').textContent = t; $('bD').textContent = d || ''; $('banner').classList.add('on'); bannerT = sec; }
 function toast(t, sec = 1.4) { $('toast').textContent = t; $('toast').classList.add('on'); toastT = sec; }
 function showPick(keys) {
@@ -234,10 +235,10 @@ function readInput() {
 }
 
 // ---------- حلقه‌ی بازی ----------
-let paused = false, sim = null, acc = 0, last = 0, camPos = new THREE.Vector3(0, 30, 30), camLook = new THREE.Vector3(), started = false, startKey = 'rostam';
+let paused = false, sim = null, acc = 0, last = 0, camPos = new THREE.Vector3(0, 30, 30), camLook = new THREE.Vector3(), camLead = new THREE.Vector3(), started = false, startKey = 'rostam';
 if (Q.has('hero') && HEROES[Q.get('hero')]) startKey = Q.get('hero');   // آزمون: ?hero=zal&auto
 function newMatch() {
-  for (const v of VIEW.values()) scene.remove(v.root); VIEW.clear(); for (const p of PK.values()) scene.remove(p.m); PK.clear(); for (const c of CH) c && scene.remove(c.g); CH.length = 0; for (const f of FLY) scene.remove(f.m); FLY.length = 0;
+  for (const v of VIEW.values()) scene.remove(v.root); VIEW.clear(); for (const p of PK.values()) scene.remove(p.g); PK.clear(); for (const c of CH) c && scene.remove(c.g); CH.length = 0; for (const f of FLY) scene.remove(f.m); FLY.length = 0;
   sim = new Match(Q.has('seed') ? +Q.get('seed') : (Date.now() & 0xffff), { start: startKey, event: Q.get('event') || undefined, allBots: Q.has('auto') });
   for (const u of sim.units.values()) makeUnit(u); for (const pk of sim.pickups) makePickup(pk); for (const ch of sim.chests) makeChest(ch);
   tags.querySelectorAll('.tag').forEach(t => t.remove()); tagEls.length = 0;
@@ -261,8 +262,8 @@ function handleEvents() {
       case 'slam': ringFx(e.x, e.z, e.gold ? '#ffd35a' : '#ffe9a0', 3.2, 0.45); if (Math.hypot(e.x - me.x, e.z - me.z) < 14) { sfx('slam'); shake(0.18, 0.15); for (let i = 0; i < 5; i++) dust(e.x + Math.cos(i * 1.26) * 1.2, e.z + Math.sin(i * 1.26) * 1.2); } break;
       case 'dmg': { const v = VIEW.get(e.id); const u = sim.units.get(e.id); if (v && u && (u.owner === 0 || Math.hypot(u.x - me.x, u.z - me.z) < 10)) { floatText(u.x, v.h + 0.3, u.z, fa(e.n)); hitSpark(u.x, v.h * 0.55, u.z, u.owner === 0 ? '#ffd0a0' : '#fff2b0'); v.hitT = 0.14; if (v.hero && v.atk <= 0 && !u.moving) { play(v, 'hit', true); v.atk = 0.3; } } break; }
       case 'heal': { const u = sim.units.get(e.id); if (u && u.owner === 0) ringFx(u.x, u.z, '#9dffa8', 4, 0.6); break; }
-      case 'drop': { const pk = sim.pickups.find(p => p.id === e.id); if (pk) makePickup(pk); break; }
-      case 'pick': { const p = PK.get(e.id); if (p) { PK.delete(e.id); FLY.push({ m: p.m, t: 0, from: p.m.position.clone(), pl: sim.players[e.p], gem: p.type === 'gem' }); } if (e.p === 0) sfx(e.kind === 'gem' ? 'gem' : 'coin'); break; }
+      case 'drop': { const pk = sim.pickups.find(p => p.id === e.id); if (pk) makePickup(pk, true); break; }
+      case 'pick': { const p = PK.get(e.id); if (p) { PK.delete(e.id); p.sh.visible = false; const from = p.g.position.clone(); from.y = p.m.position.y; p.m.position.y = 0; FLY.push({ m: p.g, t: 0, from, pl: sim.players[e.p], gem: p.type === 'gem', mine: e.p === 0 }); } if (e.p === 0) sfx(e.kind === 'gem' ? 'gem' : 'coin'); break; }
       case 'chest': { const c = CH[e.id]; if (c) { c.openT = 0; c.boom = 0; c.glow.visible = false; } if (e.p === 0 && !me.bot) { sfx('chest'); showPick(e.pick); } break; }
       case 'chestOn': { const c = CH[e.id]; if (c) { c.openT = -1; c.glow.visible = true; c.popT = 0; if (nearMe(c.g.position, 16)) burst(c.g.position.x, 0.8, c.g.position.z, '#fff0b8', 12, 3); } break; }
       case 'picked': if (e.p === 0) $('pick').classList.add('hide'); break;
@@ -328,7 +329,13 @@ function frame(now) {
       if (v.hero && u.moving && (v.dustT -= dt) <= 0) { v.dustT = 0.18 + Math.random() * 0.08; dust(r.position.x, r.position.z); }
     }
     for (let i = DEAD.length - 1; i >= 0; i--) { const v = DEAD[i]; v.dead -= dt; if (v.mixer) v.mixer.update(dt); if (v.dead < 0.5) v.root.position.y -= dt * 1.2; if (v.dead <= 0) { scene.remove(v.root); DEAD.splice(i, 1); } }
-    for (const pk of sim.pickups) { const p = PK.get(pk.id); if (!p) continue; p.m.position.x = pk.x; p.m.position.z = pk.z; p.m.position.y = 0.55 + Math.sin(now / 300 + pk.id) * 0.12; p.m.rotation.y += dt * 3; if (p.type === 'coin') p.m.rotation.z += dt * 3; }
+    for (const pk of sim.pickups) {   // سکه و گوهر: پرش بیرون آمدن، شناوری، چرخش و سایه‌ی هماهنگ
+      const p = PK.get(pk.id); if (!p) continue; p.g.position.x = pk.x; p.g.position.z = pk.z;
+      let y = 0.62 + Math.sin(now / 320 + p.ph) * 0.1, s = 1;
+      if (p.t < 1) { p.t = Math.min(1, p.t + dt / 0.5); const k = p.t; y = 0.62 + Math.sin(k * Math.PI) * 1.3 * (1 - k * 0.3); s = easeBack(Math.min(1, k * 1.6)); }
+      p.m.position.y = y; p.m.scale.setScalar(s); p.m.rotation.y += dt * (p.type === 'coin' ? 3.2 : 1.6);
+      p.sh.scale.setScalar((p.type === 'coin' ? 0.75 : 0.9) * (1.15 - (y - 0.5) * 0.25) * s); p.sh.material.opacity = 1;
+    }
     for (const c of CH) {
       if (!c) continue;
       const me0 = sim.players[0], nearC = (c.g.position.x - me0.x) ** 2 + (c.g.position.z - me0.z) ** 2 < 16 && c.glow.visible;
@@ -350,20 +357,22 @@ function frame(now) {
       if (c.popT >= 0) { c.popT = Math.min(1, c.popT + dt / 0.45); const k = easeBack(c.popT); sx = sy = k; c.sp.visible = true; c.sp.material.opacity = 1; c.shadow.material.opacity = 0.32; if (c.popT >= 1) c.popT = -1; }
       c.sp.scale.set(c.W * sx, c.W * c.asp * sy, 1); c.sp.position.y = y; c.sp.material.rotation = rot;
     }
-    for (let i = FLY.length - 1; i >= 0; i--) { const f = FLY[i]; f.t += dt / 0.25; const t = Math.min(1, f.t); f.m.position.set(f.from.x + (f.pl.x - f.from.x) * t, f.from.y + Math.sin(t * Math.PI) * 1.4 + t * 0.6, f.from.z + (f.pl.z - f.from.z) * t); f.m.scale.setScalar(1 - t * 0.6); if (t >= 1) { scene.remove(f.m); FLY.splice(i, 1); if (nearMe(f.m.position, 14)) burst(f.m.position.x, f.m.position.y, f.m.position.z, f.gem ? '#d6a6ff' : '#ffd35a', f.gem ? 12 : 5, 2); } }
+    for (let i = FLY.length - 1; i >= 0; i--) { const f = FLY[i]; f.t += dt / 0.25; const t = Math.min(1, f.t); f.m.position.set(f.from.x + (f.pl.x - f.from.x) * t, f.from.y + Math.sin(t * Math.PI) * 1.4 + t * 0.6, f.from.z + (f.pl.z - f.from.z) * t); f.m.scale.setScalar(t < 0.3 ? 1 + t : 1.3 - (t - 0.3) * 1.2); if (t >= 1) { scene.remove(f.m); FLY.splice(i, 1); if (f.mine) bump(f.gem ? 'gems' : 'coins'); if (nearMe(f.m.position, 14)) burst(f.m.position.x, f.m.position.y, f.m.position.z, f.gem ? '#d6a6ff' : '#ffd35a', f.gem ? 12 : 5, 2); } }
     for (let i = FX.length - 1; i >= 0; i--) { const f = FX[i]; f.t += dt; const t = Math.min(1, f.t / f.dur); f.up(t); if (t >= 1) { scene.remove(f.m); FX.splice(i, 1); } }
     const PX = renderer.domElement.height / (2 * Math.tan(camera.fov * Math.PI / 360)); world.userData.tick?.(now / 1000, PX); updateFX(dt, PX);
     // دوربین دنبال رهبر گروه
     const me = sim.players[0]; let gx = 0, gz = 0, gn = 0; for (const id of me.units) { const v = VIEW.get(id); if (v) { gx += v.root.position.x; gz += v.root.position.z; gn++; } }
-    const tgt = gn && me.alive ? tmpV.set((me.x + gx / gn) / 2, 0, (me.z + gz / gn) / 2) : tmpV.set(me.x, 0, me.z), size = Math.min(1.5, 1 + me.units.length * 0.05);
-    camLook.lerp(tgt, Math.min(1, dt * 5)); const por = innerWidth < innerHeight, wantH = (por ? 12 : 11) * size, wantB = (por ? 7.6 : 7.6) * size;
-    camPos.lerp(tmpV.set(camLook.x, wantH, camLook.z + wantB), Math.min(1, dt * 4)); camera.position.copy(camPos); camera.lookAt(camLook.x, 0.6, camLook.z - 1); placeSun(camLook.x, camLook.z - 3);
+    camLead.lerp(tmpV.set(me.ix || 0, 0, me.iz || 0), Math.min(1, dt * 2.5));   // نگاه به جلوی مسیر، نرم
+    const tgt = gn && me.alive ? tmpV.set(me.x * 0.35 + gx / gn * 0.65, 0, me.z * 0.35 + gz / gn * 0.65) : tmpV.set(me.x, 0, me.z), size = Math.min(1.5, 1 + me.units.length * 0.05);
+    tgt.addScaledVector(camLead, 2.2); camLook.lerp(tgt, Math.min(1, dt * 6));
+    const F = world.userData.focus; if (F) { if (gn) F.set(gx / gn, 1.6 + Math.min(1.5, me.units.length * 0.15), gz / gn); else F.set(0, 0, -999); } const por = innerWidth < innerHeight, wantH = (por ? 12 : 11) * size, wantB = (por ? 7.6 : 7.6) * size;
+    camPos.lerp(tmpV.set(camLook.x, wantH, camLook.z + wantB), Math.min(1, dt * 4)); camera.position.copy(camPos); camera.lookAt(camLook.x, 0.6, camLook.z - 0.4); placeSun(camLook.x, camLook.z - 3);
     if (shakeT > 0) { shakeT -= dt; const k = shakeA * Math.max(0, shakeT) * 3; camera.position.x += (Math.random() - 0.5) * k; camera.position.y += (Math.random() - 0.5) * k; if (shakeT <= 0) shakeA = 0; }
     // برچسب نام رهبرها و قیمت صندوقچه‌ی نزدیک
     sim.players.forEach((p, i) => {
       const t = tagEls[i]; if (!t) return; if (!p.alive) { t.style.display = 'none'; return; }
-      let cx = 0, cz = 0, cn = 0; for (const id of p.units) { const v = VIEW.get(id); if (v) { cx += v.root.position.x; cz += v.root.position.z; cn++; } } if (!cn) { cx = p.x; cz = p.z; cn = 1; }
-      const [sx, sy, ok] = toScreen(cx / cn, 2.9, cz / cn); t.style.display = ok ? 'flex' : 'none'; t.style.left = sx + 'px'; t.style.top = sy + 'px';
+      let lv = null, ld = 1e9; for (const id of p.units) { const v = VIEW.get(id); if (!v) continue; const d = (v.root.position.x - p.x) ** 2 + (v.root.position.z - p.z) ** 2; if (d < ld) { ld = d; lv = v; } }
+      const [sx, sy, ok] = lv ? toScreen(lv.root.position.x, lv.h + 0.55 + lv.body.position.y - lv.by, lv.root.position.z) : toScreen(p.x, 2.9, p.z); t.style.display = ok ? 'flex' : 'none'; t.style.left = sx + 'px'; t.style.top = sy + 'px';
       t.innerHTML = `${p.name}<b>${fa(p.gems)}◆</b>`;
     });
     let near = null, nd = 64; for (const ch of sim.chests) { if (!ch.on) continue; const dd = (ch.x - me.x) ** 2 + (ch.z - me.z) ** 2; if (dd < nd) { nd = dd; near = ch; } }

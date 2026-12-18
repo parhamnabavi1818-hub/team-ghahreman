@@ -239,6 +239,17 @@ export function buildGarden(world, LOW) {
 
   // سروها (سه گونه، هر گونه یک InstancedMesh)
   const folM = lam({ vertexColors: true });
+  // درخت‌هایی که جلوی گروه بازیکن را می‌گیرند شطرنجی و نیمه‌شفاف می‌شوند (فقط بخش بلند، نه بوته‌ها)
+  const focus = { value: new THREE.Vector3(0, 0, -999) }; world.userData.focus = focus.value;
+  folM.onBeforeCompile = sh => {
+    sh.uniforms.uFocus = focus;
+    sh.vertexShader = 'varying vec3 vWP;\n' + sh.vertexShader.replace('#include <project_vertex>', '#include <project_vertex>\n vec4 wq = vec4(transformed, 1.0);\n#ifdef USE_INSTANCING\n wq = instanceMatrix * wq;\n#endif\n vWP = (modelMatrix * wq).xyz;');
+    sh.fragmentShader = 'uniform vec3 uFocus; varying vec3 vWP;\n' + sh.fragmentShader.replace('void main() {', `void main() {
+      vec2 dd = vWP.xz - uFocus.xz;
+      if (dd.y > -0.7 && dd.y < 5.5 && abs(dd.x) < uFocus.y + dd.y * 0.2 && vWP.y > dd.y * 1.25 - 0.9) {
+        vec2 f = mod(floor(gl_FragCoord.xy), 2.0); if (f.x == f.y) discard;
+      }`);
+  };
   for (let v = 0; v < 3; v++) { const list = L.cypress.filter(c => c.v === v); if (list.length) world.add(inst(cypressGeo(v), folM, list, c => [c.x, 0, c.z, c.k, rnd() * TAU])); }
   // ردیف سرو بیرون دیوار
   const outC = []; for (let i = 0; i < 72; i++) { const a = i / 72 * TAU; outC.push({ x: Math.cos(a) * (Rr + 3), z: Math.sin(a) * (Rr + 3), k: 1.05 + rnd() * 0.3 }); }
