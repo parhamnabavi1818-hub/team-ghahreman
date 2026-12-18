@@ -44,7 +44,7 @@ export function layout() {
   for (const c of cypress) obst.push({ x: c.x, z: c.z, r: 0.62 * c.k });
   for (const b of bushes) obst.push({ x: b.x, z: b.z, r: 0.85 * b.k });
   for (const j of jars) obst.push({ x: j.x, z: j.z, r: 0.42 * j.k });
-  for (const b of beds) { const ca = Math.cos(b.a), sa = Math.sin(b.a); for (const o of [-1, 0, 1]) obst.push({ x: b.x + o * 1.05 * ca, z: b.z - o * 1.05 * sa, r: 0.95 }); }
+  for (const b of beds) { const ca = Math.cos(b.a), sa = Math.sin(b.a); obst.push({ x: b.x, z: b.z, r: 0.95, hx: 1.15 * ca, hz: -1.15 * sa }); }   // کپسول: بی‌گودی بین دایره‌ها که یگان را گیر بیندازد
   for (const r of rocks) obst.push({ x: r.x, z: r.z, r: 0.55 * r.k });
   return (L = { cypress, beds, bushes, jars, rocks, obst, onPath });
 }
@@ -52,10 +52,21 @@ export function layout() {
 // بیرون راندن یک نقطه از مانع‌ها (لغزش دور دایره، بدون گیر کردن)
 // با مقصد (tx, tz): اگر مانع سر راه است، کنار آن می‌لغزد به سمتی که به مقصد نزدیک‌تر است (گیر نمی‌کند)
 export function pushOut(o, rad, tx, tz, slide = 0.07) {
+  let hit = null;
   for (const b of layout().obst) {
-    const dx = o.x - b.x, dz = o.z - b.z, min = b.r + rad, dd = dx * dx + dz * dz;
+    let cx = b.x, cz = b.z;
+    if (b.hx !== undefined) { const t = Math.max(-1, Math.min(1, ((o.x - b.x) * b.hx + (o.z - b.z) * b.hz) / (b.hx * b.hx + b.hz * b.hz))); cx += b.hx * t; cz += b.hz * t; }   // نزدیک‌ترین نقطه‌ی محور کپسول
+    const dx = o.x - cx, dz = o.z - cz, min = b.r + rad, dd = dx * dx + dz * dz;
     if (dd >= min * min) continue;
-    const l = Math.sqrt(dd) || 1e-4, nx = dx / l, nz = dz / l; o.x = b.x + nx * min; o.z = b.z + nz * min;
-    if (tx !== undefined) { const gx = tx - o.x, gz = tz - o.z; if (gx * nx + gz * nz < 0) { const s = (-nz * gx + nx * gz) >= 0 ? 1 : -1; o.x += -nz * s * slide; o.z += nx * s * slide; } }
+    const l = Math.sqrt(dd) || 1e-4, nx = dx / l, nz = dz / l; o.x = cx + nx * min; o.z = cz + nz * min;
+    if (tx !== undefined) {
+      const gx = tx - o.x, gz = tz - o.z;
+      if (gx * nx + gz * nz < 0) {
+        // جهت لغزش تا وقتی کنار همین مانع است ثابت می‌ماند (رفت‌وبرگشت درجا نمی‌کند)
+        let s = (-nz * gx + nx * gz) >= 0 ? 1 : -1; if (o.sdo === b) s = o.sd; else { o.sdo = b; o.sd = s; }
+        o.x += -nz * s * slide; o.z += nx * s * slide; hit = b;
+      }
+    }
   }
+  if (tx !== undefined && !hit) o.sdo = null;
 }

@@ -247,12 +247,12 @@ function clearMatch() {
 function newMatch() {
   clearMatch(); stageOff();
   const mode = MODES[P.mode] && !MODES[P.mode].soon ? MODES[P.mode] : MODES.classic;
-  sim = new Match(Q.has('seed') ? +Q.get('seed') : (Date.now() & 0xffff), { start: startKey, event: Q.get('event') || undefined, allBots: Q.has('auto'), sec: Q.has('auto') ? undefined : mode.sec, lv: levels(), botLv: Math.max(1, Math.round(avgLv())) });
+  sim = new Match(Q.has('seed') ? +Q.get('seed') : (Date.now() & 0xffff), { start: startKey, event: Q.get('event') || undefined, allBots: Q.has('auto'), sec: Q.has('auto') ? undefined : mode.sec, mode: Q.get('mode') || (mode.hunt ? 'hunt' : undefined), lv: levels(), botLv: Math.max(1, Math.round(avgLv())) });
   for (const u of sim.units.values()) makeUnit(u); for (const pk of sim.pickups) makePickup(pk); for (const ch of sim.chests) makeChest(ch);
   tags.querySelectorAll('.tag').forEach(t => t.remove()); tagEls.length = 0;
   for (const p of sim.players) { const t = document.createElement('div'); t.className = 'tag'; t.style.color = p.color; tags.appendChild(t); tagEls.push(t); }
-  ['top', 'res', 'board'].forEach(i => $(i).classList.remove('hide'));
-  sim.ev.length = 0; banner('رویداد: ' + sim.event.fa, sim.event.d, 3.2);
+  ['top', 'res', 'board'].forEach(i => $(i).classList.toggle('hide', i === 'board' && !!sim.hunt));
+  sim.ev.length = 0; if (sim.hunt) banner('شکار دیو', 'ده موج دیو در راه است؛ سکه جمع کن، گروهت را بزرگ کن و زنده بمان', 3.2); else banner('رویداد: ' + sim.event.fa, sim.event.d, 3.2);
   const me = sim.players[0]; camLook.set(me.x, 0, me.z); camPos.set(me.x, 12, me.z + 9);
   started = true;
 }
@@ -279,7 +279,8 @@ function handleEvents() {
       case 'need': if (toastT <= 0) toast(`برای این صندوقچه ${fa(e.cost)} سکه لازم است`); break;
       case 'full': if (toastT <= 0) toast('گروهت پر است'); break;
       case 'wipe': if (e.p === 0) { banner('گروهت شکست خورد', e.lose ? `${fa(e.lose)} گوهر روی زمین ریخت` : 'چند لحظه‌ی دیگر برمی‌گردی', 2.4); $('pick').classList.add('hide'); } break;
-      case 'boss': shake(0.6, 0.5); banner('دیو سپید آمد!', 'وسط باغ، کنار حوض. گوهر زیادی دارد', 2.8); break;
+      case 'boss': shake(0.6, 0.5); if (!sim.hunt) banner('دیو سپید آمد!', 'وسط باغ، کنار حوض. گوهر زیادی دارد', 2.8); break;
+      case 'wave': shake(0.25, 0.3); sfx('slam'); banner(`موج ${fa(e.n)} از ${fa(e.last)}`, e.n === e.last ? 'دیو سپید با سپاهش آمد!' : 'دیوچه‌ها از دروازه‌ها می‌آیند', 2.2); break;
       case 'rain': ringFx(0, 0, '#c58cff', 30, 1.2); break;
       case 'end': endMatch(e.rank); break;
     }
@@ -292,9 +293,11 @@ function endMatch(rank) {
   for (const id of sim.players[rank[0]].units) { const v = VIEW.get(id); if (v) play(v, 'win'); }
   const pos = rank.indexOf(0);
   setTimeout(() => {
-    $('endT').textContent = pos === 0 ? 'پیروز شدی!' : pos < 3 ? `نفر ${fa(pos + 1)} شدی` : `نفر ${fa(pos + 1)}`;
+    $('endT').textContent = sim.hunt ? (sim.hunt.win ? 'دیوها شکست خوردند!' : `تا موج ${fa(sim.hunt.wave)} دوام آوردی`) : pos === 0 ? 'پیروز شدی!' : pos < 3 ? `نفر ${fa(pos + 1)} شدی` : `نفر ${fa(pos + 1)}`;
     const me = sim.players[0], keys = me.units.map(id => sim.units.get(id)?.key).filter(Boolean);
-    const R = Q.has('auto') ? null : reward(pos, me.gems, keys.length ? keys : [startKey]);
+    const rk = sim.hunt ? (sim.hunt.win ? 0 : 7 - Math.min(6, Math.max(0, sim.hunt.wave - 2))) : pos;
+    const R = Q.has('auto') ? null : reward(rk, me.gems, keys.length ? keys : [startKey]);
+    $('endList').classList.toggle('hide', !!sim.hunt);
     $('endRew').innerHTML = R ? `<div class="it"><i class="coin2"></i><span dir="ltr">+${fa(R.coins)}</span></div><div class="it" style="animation-delay:.12s"><i class="tro"></i><span dir="ltr">${R.tro >= 0 ? '+' : '−'}${fa(Math.abs(R.tro))}</span></div>` : '';
     $('endCards').innerHTML = R ? Object.entries(R.cards).map(([k, n], i) => `<div class="card2" style="animation-delay:${0.25 + i * 0.1}s"><div style="background-image:url(art/${HEROES[k].art})"></div><b dir="ltr">+${fa(n)}</b></div>`).join('') : '';
     $('endList').innerHTML = rank.map((id, i) => { const p = sim.players[id]; return `<div class="${id === 0 ? 'me' : ''}"><span>${fa(i + 1)}. ${p.name}</span><span>${fa(p.gems)} گوهر</span></div>`; }).join('');
@@ -319,7 +322,7 @@ function frame(now) {
     if (me.pick) { const bar = $('pick').querySelectorAll('.bar i'); bar.forEach(b => b.style.width = (me.pickT / 8 * 100) + '%'); }
     // زمان و منابع
     const L = Math.ceil(sim.left), fr = sim.fogR();
-    $('timer').textContent = fa(Math.floor(L / 60)) + ':' + fa(String(L % 60).padStart(2, '0')); $('timer').classList.toggle('fog', sim.left <= sim.fogStart);
+    $('timer').textContent = sim.hunt ? `موج ${fa(sim.hunt.wave)}/${fa(sim.hunt.last)}` : fa(Math.floor(L / 60)) + ':' + fa(String(L % 60).padStart(2, '0')); $('timer').classList.toggle('fog', sim.left <= sim.fogStart);
     $('gems').textContent = fa(me.gems); $('coins').textContent = fa(me.coins);
     if ((frame.bt = (frame.bt || 0) - dt) <= 0) { frame.bt = 0.5; rankBoard(); }
     fogMesh.visible = fogWall.visible = fr < RULES.arenaR; if (fogMesh.visible) { fogMesh.scale.setScalar(fr); fogWall.scale.set(fr, 1, fr); }
