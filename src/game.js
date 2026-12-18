@@ -62,7 +62,7 @@ async function loadModel(k) {
   return loader.parseAsync(glb.buffer, 'models/');
 }
 async function loadAll(onp) {
-  const list = [...new Set([...Object.values(HEROES).map(h => h.model), ...Object.values(FOES).map(f => f.model)])];
+  const list = [...new Set([...Object.values(HEROES).map(h => h.model), ...Object.values(FOES).flatMap(f => [f.model, f.fb].filter(Boolean))])];
   let done = 0;
   await Promise.all(list.map(async k => { try { ASSET[k] = await loadModel(k); if (/_chibi$/.test(k)) ASSET[k].animations = buildClips(ASSET[k]); if (LOW) await shrinkTex(ASSET[k].scene, 1024); } catch (e) { console.warn('model', k, e); } onp(++done / list.length); }));
 }
@@ -88,15 +88,15 @@ const VIEW = new Map();   // id → {root, mixer, acts, cur, ...}
 const blobG = new THREE.CircleGeometry(0.55, 16), blobM = new THREE.MeshBasicMaterial({ color: '#1a2a10', transparent: true, opacity: 0.16, depthWrite: false });
 const ringG = new THREE.PlaneGeometry(1.5, 1.5);
 function makeUnit(u) {
-  const isHero = u.kind === 'hero', info = isHero ? HEROES[u.key] : FOES[u.key], src = ASSET[info.model];
+  const isHero = u.kind === 'hero', info = isHero ? HEROES[u.key] : FOES[u.key], mk = ASSET[info.model] ? info.model : info.fb, src = ASSET[mk];
   const root = new THREE.Group();
   let body;
-  if (src) { body = SkeletonUtils.clone(src.scene); if (info.prop) attachProp(body, info.prop); }
+  if (src) { body = SkeletonUtils.clone(src.scene); if (info.prop && /_chibi$/.test(mk)) attachProp(body, info.prop); }
   else { body = new THREE.Mesh(new THREE.CapsuleGeometry(0.35, 0.8, 4, 8), toonMat(isHero ? '#d98a2b' : '#7fa33a')); body.position.y = 0.75; }
   const p = isHero ? sim.players[u.owner] : null, rimCol = isHero ? (u.gold ? '#ffd35a' : (info.tint || p.color)) : null;
-  body.traverse(o => { if (!o.isMesh) return; o.frustumCulled = false; o.castShadow = true; o.receiveShadow = false; o.material = unitMat(o.material, info.model + '|' + rimCol + '|' + !!u.gold, rimCol, u.gold); });
-  const h = info.h * VIS * (u.gold ? GOLD.scale : 1); if (src) fitModel(body, info.model, h);
-  if (!LOW && isHero) addOutline(body, 0.0028, '#1a0e06');
+  body.traverse(o => { if (!o.isMesh) return; o.frustumCulled = false; o.castShadow = true; o.receiveShadow = false; o.material = unitMat(o.material, mk + '|' + rimCol + '|' + !!u.gold, rimCol, u.gold); });
+  const h = info.h * VIS * (u.gold ? GOLD.scale : 1); if (src) fitModel(body, mk, h);
+  if (!LOW && (isHero || /_chibi$/.test(mk))) addOutline(body, 0.0028, isHero ? '#1a0e06' : '#1a0830');
   root.add(body);
   const blob = new THREE.Mesh(blobG, blobM); blob.rotation.x = -Math.PI / 2; blob.position.y = 0.03; blob.scale.setScalar(h / 1.5); root.add(blob);
   if (isHero) { const ring = new THREE.Mesh(ringG, new THREE.MeshBasicMaterial({ map: teamRingTex(), color: u.gold ? '#ffd35a' : p.color, transparent: true, opacity: 0.95, depthWrite: false })); ring.rotation.x = -Math.PI / 2; ring.position.y = 0.04; ring.scale.setScalar(u.gold ? 1.4 : 1); root.add(ring); }

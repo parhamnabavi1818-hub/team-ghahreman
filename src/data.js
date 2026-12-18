@@ -15,8 +15,8 @@ export const HERO_KEYS = Object.keys(HEROES);
 export const GOLD = { hp: 2.2, dmg: 2.2, scale: 1.3 };   // نسخه‌ی زرین (سه قهرمان یکسان)
 
 export const FOES = {
-  divcheh: { fa: 'دیوچه', hp: 60, dmg: 4, range: 1.4, cd: 1.3, coins: 2, model: 'goblin', h: 1.0 },
-  divSepid: { fa: 'دیو سپید', hp: 1600, dmg: 40, range: 2.6, cd: 1.6, coins: 6, gems: 8, model: 'yeti', h: 3.4, boss: true }
+  divcheh: { fa: 'دیوچه', hp: 60, dmg: 4, range: 1.4, cd: 1.3, coins: 2, model: 'divcheh_chibi', fb: 'goblin', h: 1.2, prop: 'club' },
+  divSepid: { fa: 'دیو سپید', hp: 1600, dmg: 40, range: 2.6, cd: 1.6, coins: 6, gems: 8, model: 'divsepid_chibi', fb: 'yeti', h: 3.4, boss: true }
 };
 
 export const RULES = {
