@@ -190,8 +190,11 @@ export function buildGarden(world, LOW) {
   // زمین: رنگ نرم با لکه‌های روشن و تیره، بیرون دیوار تیره‌تر
   const S = (Rr + 34) * 2, ground = new THREE.PlaneGeometry(S, S, LOW ? 90 : 150, LOW ? 90 : 150).rotateX(-Math.PI / 2);
   paint(ground, (x, y, z) => {
-    const r = Math.hypot(x, z), n = fbm(x * 0.07, 0, z * 0.07), n2 = fbm(x * 0.25 + 9, 1, z * 0.25);
-    C.set('#6fb443').lerp(C2.set('#b0e06a'), Math.min(1, Math.max(0, (n - 0.3) * 1.8))).lerp(C2.set('#4f9433'), Math.max(0, n2 - 0.52) * 1.6);
+    const r = Math.hypot(x, z), n = fbm(x * 0.06, 0, z * 0.06), n2 = fbm(x * 0.2 + 9, 1, z * 0.2);
+    // چمن پررنگ با لکه‌های درشت زرد-سبز و سبز تیره
+    C.set('#5cbf38').lerp(C2.set('#b4e64e'), Math.min(1, Math.max(0, (n - 0.33) * 2.4))).lerp(C2.set('#2f8f2e'), Math.min(0.8, Math.max(0, n2 - 0.5) * 2.4));
+    // لبه‌ی تیره‌تر کنار خیابان‌ها تا شکل‌ها خوانا شوند
+    if (r < Rr && !L.onPath(x, z, 0) && L.onPath(x, z, 0.9)) C.lerp(C2.set('#2e7f2a'), 0.45);
     if (r > Rr + 0.5) C.lerp(C2.set('#4f8a35'), Math.min(1, (r - Rr) / 6));
     return C;
   });
@@ -246,7 +249,7 @@ export function buildGarden(world, LOW) {
     sh.vertexShader = 'varying vec3 vWP;\n' + sh.vertexShader.replace('#include <project_vertex>', '#include <project_vertex>\n vec4 wq = vec4(transformed, 1.0);\n#ifdef USE_INSTANCING\n wq = instanceMatrix * wq;\n#endif\n vWP = (modelMatrix * wq).xyz;');
     sh.fragmentShader = 'uniform vec3 uFocus; varying vec3 vWP;\n' + sh.fragmentShader.replace('void main() {', `void main() {
       vec2 dd = vWP.xz - uFocus.xz;
-      if (dd.y > -0.7 && dd.y < 5.5 && abs(dd.x) < uFocus.y + dd.y * 0.2 && vWP.y > dd.y * 1.25 - 0.9) {
+      if (dd.y > -0.7 && dd.y < 5.5 && abs(dd.x) < uFocus.y + dd.y * 0.2 && vWP.y > max(1.1, dd.y * 1.25 - 0.9)) {
         vec2 f = mod(floor(gl_FragCoord.xy), 2.0); if (f.x == f.y) discard;
       }`);
   };
@@ -273,7 +276,7 @@ export function buildGarden(world, LOW) {
     L.beds.forEach((b, i) => { const ca = Math.cos(b.a), sa = Math.sin(b.a); for (let k = 0; k < 34; k++) { const lx = (rnd() - 0.5) * 3.1, lz = (rnd() - 0.5) * 1.2; fl.push({ x: b.x + lx * ca + lz * sa, z: b.z - lx * sa + lz * ca, c: cols[(k + i) % cols.length], s: 0.85 + rnd() * 0.35 }); } });
     const cupG = new THREE.LatheGeometry([[0.001, 0], [0.09, 0.03], [0.12, 0.12], [0.1, 0.22], [0.06, 0.26]].map(([r, y]) => new THREE.Vector2(r, y)), 7).translate(0, 0.38, 0);
     const stemG = solid(mergeGeometries([new THREE.CylinderGeometry(0.018, 0.02, 0.4, 4).translate(0, 0.2, 0), new THREE.SphereGeometry(0.1, 5, 3).scale(0.45, 1.3, 0.2).translate(0.05, 0.14, 0)].map(g => { g.deleteAttribute('uv'); return g.toNonIndexed(); })), '#3f8a35');
-    const cups = inst(cupG, lam({ color: '#ffffff' }), fl, f => [f.x, 0.18, f.z, f.s, rnd() * TAU], false); fl.forEach((f, i) => cups.setColorAt(i, C.set(f.c)));
+    const cups = inst(cupG, lam({ color: '#ffffff', side: THREE.DoubleSide }), fl, f => [f.x, 0.18, f.z, f.s, rnd() * TAU], false); fl.forEach((f, i) => cups.setColorAt(i, C.set(f.c)));
     world.add(cups, inst(stemG, lam({ vertexColors: true }), fl, f => [f.x, 0.18, f.z, f.s, rnd() * TAU], false));
   }
 
@@ -290,6 +293,23 @@ export function buildGarden(world, LOW) {
   tick.push(t => sway.value = t);
   const tm = inst(bladeG, bladeM, tufts, f => [f.x, 0, f.z, f.s, rnd() * TAU], false); tm.receiveShadow = false; world.add(tm);
   const dz = inst(new THREE.CircleGeometry(0.07, 6).rotateX(-Math.PI / 2), lam({ color: '#ffffff' }), daisies, d => [d.x, 0.12 + rnd() * 0.06, d.z, 1, 0], false); daisies.forEach((d, i) => dz.setColorAt(i, C.set(d.c))); world.add(dz);
+
+  // دسته‌گل‌های رنگی روی چمن (گل پنج‌پر + برگ زیرش)
+  {
+    const heads = [], leaves = [], pal = ['#ff4f7a', '#ffd23a', '#ffffff', '#ff7a2f', '#c25cff', '#ff9ec4'];
+    for (let i = 0, c = 0; c < (LOW ? 45 : 90) && i < 4000; i++) {
+      const a = rnd() * TAU, r = Math.sqrt(rnd()) * (Rr - 1.5), x = Math.cos(a) * r, z = Math.sin(a) * r; if (!free(x, z) || L.onPath(x, z, 0.8)) continue; c++;
+      const col = pal[c % pal.length], n = 5 + (rnd() * 6 | 0);
+      for (let k = 0; k < n; k++) { const q = rnd() * TAU, d = Math.sqrt(rnd()) * 0.55, fx = x + Math.cos(q) * d, fz = z + Math.sin(q) * d; heads.push({ x: fx, z: fz, c: col, s: 0.8 + rnd() * 0.5 }); leaves.push({ x: fx, z: fz, s: 0.9 + rnd() * 0.5 }); }
+    }
+    const petal = []; for (let k = 0; k < 5; k++) { const g = new THREE.SphereGeometry(0.075, 6, 4).scale(1, 0.35, 0.6).translate(0.075, 0, 0).rotateY(k / 5 * TAU); g.deleteAttribute('uv'); petal.push(g.toNonIndexed()); }
+    const ctr = new THREE.SphereGeometry(0.045, 6, 4).translate(0, 0.02, 0); ctr.deleteAttribute('uv');
+    const headG = mergeGeometries([...petal, ctr.toNonIndexed()]).translate(0, 0.24, 0);
+    { const cA = new Float32Array(headG.attributes.position.count * 3); const pc = petal.reduce((t, g) => t + g.attributes.position.count, 0); for (let i = 0; i < headG.attributes.position.count; i++) { const k = i < pc ? 1 : 0; cA.set(k ? [1, 1, 1] : [1.0, 0.75, 0.1], i * 3); } headG.setAttribute('color', new THREE.BufferAttribute(cA, 3)); }
+    const hm = inst(headG, lam({ vertexColors: true }), heads, f => [f.x, 0, f.z, f.s, rnd() * TAU], false); heads.forEach((f, i) => hm.setColorAt(i, C.set(f.c))); world.add(hm);
+    const leafG = mergeGeometries([0, 1, 2].map(k => { const g = new THREE.SphereGeometry(0.1, 5, 3).scale(1.4, 0.25, 0.55).translate(0.1, 0.06, 0).rotateY(k * 2.1); g.deleteAttribute('uv'); return g.toNonIndexed(); }).concat([(() => { const g = new THREE.CylinderGeometry(0.012, 0.014, 0.24, 4).translate(0, 0.12, 0); g.deleteAttribute('uv'); return g.toNonIndexed(); })()]));
+    world.add(inst(solid(leafG, '#2f8f2e'), lam({ vertexColors: true }), leaves, f => [f.x, 0, f.z, f.s, rnd() * TAU], false));
+  }
 
   // دیوار آجری با سرپوش سنگی و ستون‌های گنبددار، چهار ایوان کاشی‌کاری
   const bT = brickTex(); bT.repeat.set(1.5, 0.7);

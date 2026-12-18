@@ -21,14 +21,14 @@ const canvas = $('gl');
 const renderer = new THREE.WebGLRenderer({ canvas, antialias: !LOW, powerPreference: 'high-performance', preserveDrawingBuffer: Q.has('shot') });
 renderer.setPixelRatio(Math.min(devicePixelRatio || 1, LOW ? 1.25 : 1.75));
 renderer.outputColorSpace = THREE.SRGBColorSpace;
-renderer.toneMapping = THREE.ACESFilmicToneMapping; renderer.toneMappingExposure = 1.08;
+renderer.toneMapping = THREE.NeutralToneMapping; renderer.toneMappingExposure = 1.0;
 renderer.shadowMap.enabled = true; renderer.shadowMap.type = LOW ? THREE.PCFShadowMap : THREE.PCFSoftShadowMap;
 const scene = new THREE.Scene();
-scene.background = new THREE.Color('#cfe6ee'); scene.fog = new THREE.Fog('#cfe6ee', 48, 100);
+scene.background = new THREE.Color('#9fd6f2'); scene.fog = new THREE.Fog('#a9dcf2', 50, 105);
 const camera = new THREE.PerspectiveCamera(42, 1, 0.5, 200);
-scene.add(new THREE.HemisphereLight('#eaf4ff', '#6f9446', 1.3));
+scene.add(new THREE.HemisphereLight('#e4f2ff', '#5f8f3a', 1.05));
 // خورشید با سایه‌ی واقعی؛ جعبه‌ی سایه همراه دوربین می‌رود تا وضوح سایه همیشه بالا بماند
-const sun = new THREE.DirectionalLight('#fff1d6', 2.2), SUN = new THREE.Vector3(-15, 30, 11), SH = 19;
+const sun = new THREE.DirectionalLight('#ffeccc', 2.6), SUN = new THREE.Vector3(-15, 30, 11), SH = 19;
 sun.castShadow = true; sun.shadow.mapSize.set(LOW ? 1024 : 2048, LOW ? 1024 : 2048);
 Object.assign(sun.shadow.camera, { left: -SH, right: SH, top: SH, bottom: -SH, near: 1, far: 90 }); sun.shadow.camera.updateProjectionMatrix();
 sun.shadow.bias = -0.0005; sun.shadow.normalBias = 0.035; scene.add(sun, sun.target);
@@ -289,6 +289,10 @@ function endMatch(rank) {
     $('end').classList.remove('hide');
   }, 1800);
 }
+// درون‌یابی بین دو گام منطق (۳۰ بار در ثانیه) برای حرکت روان در ۶۰ فریم
+function snapPrev() { for (const u of sim.units.values()) { u.px = u.x; u.pz = u.z; } for (const p of sim.players) { p.px = p.x; p.pz = p.z; } }
+const lerpX = (o, a) => o.px === undefined ? o.x : o.px + (o.x - o.px) * a, lerpZ = (o, a) => o.pz === undefined ? o.z : o.pz + (o.z - o.pz) * a;
+const damp = (k, dt) => 1 - Math.exp(-k * dt);
 const tmpV = new THREE.Vector3(), FR = new THREE.Frustum(), PM = new THREE.Matrix4(), SPH = new THREE.Sphere(new THREE.Vector3(), 2.2);
 function frame(now) {
   requestAnimationFrame(frame);
@@ -297,7 +301,8 @@ function frame(now) {
   if (sim && started && !paused) {
     const me = sim.players[0];
     if (!me.bot) { const [x, z] = readInput(); me.ix = x; me.iz = z; }
-    acc += dt; let n = 0; while (acc >= 1 / 30 && n++ < 4) { sim.step(1 / 30); acc -= 1 / 30; handleEvents(); if (!started) break; }
+    acc += dt; let n = 0; while (acc >= 1 / 30 && n++ < 4) { snapPrev(); sim.step(1 / 30); acc -= 1 / 30; handleEvents(); if (!started) break; }
+    if (acc > 1 / 30) acc = 1 / 30;
     if (me.pick) { const bar = $('pick').querySelectorAll('.bar i'); bar.forEach(b => b.style.width = (me.pickT / 8 * 100) + '%'); }
     // زمان و منابع
     const L = Math.ceil(sim.left), fr = sim.fogR();
@@ -307,14 +312,16 @@ function frame(now) {
     fogMesh.visible = fogWall.visible = fr < RULES.arenaR; if (fogMesh.visible) { fogMesh.scale.setScalar(fr); fogWall.scale.set(fr, 1, fr); }
   }
   if (sim) {
+    const AL = started && !paused ? Math.min(1, acc * 30) : 1;
     // یگان‌ها (بیرون از دید دوربین: نه کشیده می‌شوند و نه انیمیشن می‌گیرند؛ برای روانی گوشی)
     camera.updateMatrixWorld(); FR.setFromProjectionMatrix(PM.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse));
     for (const v of VIEW.values()) {
       const u = sim.units.get(v.id); if (!u) continue;
-      SPH.center.set(u.x, 1, u.z); SPH.radius = 1.2 + v.h; const vis = FR.intersectsSphere(SPH); v.root.visible = vis;
-      if (!vis) { v.root.position.set(u.x, 0, u.z); continue; }
-      const r = v.root; tmpV.set(u.x, 0, u.z); r.position.lerp(tmpV, Math.min(1, dt * 18));
-      const yaw = Math.atan2(u.fx, u.fz); let d = yaw - r.rotation.y; d = Math.atan2(Math.sin(d), Math.cos(d)); const dy = d * Math.min(1, dt * 12); r.rotation.y += dy;
+      const ux = lerpX(u, AL), uz = lerpZ(u, AL);
+      SPH.center.set(ux, 1, uz); SPH.radius = 1.2 + v.h; const vis = FR.intersectsSphere(SPH); v.root.visible = vis;
+      if (!vis) { v.root.position.set(ux, 0, uz); continue; }
+      const r = v.root; r.position.set(ux, 0, uz);
+      const yaw = Math.atan2(u.fx, u.fz); let d = yaw - r.rotation.y; d = Math.atan2(Math.sin(d), Math.cos(d)); const dy = d * damp(14, dt); r.rotation.y += dy;
       // خم شدن در پیچ، گام ضربه، فرود از آسمان
       v.bank += ((u.moving ? Math.max(-0.35, Math.min(0.35, -dy / Math.max(dt, 1e-3) * 0.045)) : 0) - v.bank) * Math.min(1, dt * 10); v.body.rotation.z = v.bank;
       let oz = 0, oy = 0; if (v.lunge > 0) { v.lunge = Math.max(0, v.lunge - dt * 3.2); const t = 1 - v.lunge; oz = Math.sin(Math.min(1, t * 1.6) * Math.PI) * 0.28 * v.h / 1.5; }
@@ -362,17 +369,18 @@ function frame(now) {
     const PX = renderer.domElement.height / (2 * Math.tan(camera.fov * Math.PI / 360)); world.userData.tick?.(now / 1000, PX); updateFX(dt, PX);
     // دوربین دنبال رهبر گروه
     const me = sim.players[0]; let gx = 0, gz = 0, gn = 0; for (const id of me.units) { const v = VIEW.get(id); if (v) { gx += v.root.position.x; gz += v.root.position.z; gn++; } }
-    camLead.lerp(tmpV.set(me.ix || 0, 0, me.iz || 0), Math.min(1, dt * 2.5));   // نگاه به جلوی مسیر، نرم
-    const tgt = gn && me.alive ? tmpV.set(me.x * 0.35 + gx / gn * 0.65, 0, me.z * 0.35 + gz / gn * 0.65) : tmpV.set(me.x, 0, me.z), size = Math.min(1.5, 1 + me.units.length * 0.05);
-    tgt.addScaledVector(camLead, 2.2); camLook.lerp(tgt, Math.min(1, dt * 6));
+    camLead.lerp(tmpV.set(me.ix || 0, 0, me.iz || 0), damp(2.2, dt));   // نگاه به جلوی مسیر، نرم
+    const mx = lerpX(me, AL), mz = lerpZ(me, AL), tgt = gn && me.alive ? tmpV.set(mx * 0.35 + gx / gn * 0.65, 0, mz * 0.35 + gz / gn * 0.65) : tmpV.set(mx, 0, mz), size = Math.min(1.5, 1 + me.units.length * 0.05);
+    tgt.addScaledVector(camLead, 2.2); camLook.lerp(tgt, damp(5, dt));
     const F = world.userData.focus; if (F) { if (gn) F.set(gx / gn, 1.6 + Math.min(1.5, me.units.length * 0.15), gz / gn); else F.set(0, 0, -999); } const por = innerWidth < innerHeight, wantH = (por ? 12 : 11) * size, wantB = (por ? 7.6 : 7.6) * size;
-    camPos.lerp(tmpV.set(camLook.x, wantH, camLook.z + wantB), Math.min(1, dt * 4)); camera.position.copy(camPos); camera.lookAt(camLook.x, 0.6, camLook.z - 0.4); placeSun(camLook.x, camLook.z - 3);
+    camPos.lerp(tmpV.set(camLook.x, wantH, camLook.z + wantB), damp(9, dt)); camera.position.copy(camPos); camera.lookAt(camLook.x, 0.6, camLook.z - 0.4); placeSun(camLook.x, camLook.z - 3);
     if (shakeT > 0) { shakeT -= dt; const k = shakeA * Math.max(0, shakeT) * 3; camera.position.x += (Math.random() - 0.5) * k; camera.position.y += (Math.random() - 0.5) * k; if (shakeT <= 0) shakeA = 0; }
     // برچسب نام رهبرها و قیمت صندوقچه‌ی نزدیک
     sim.players.forEach((p, i) => {
       const t = tagEls[i]; if (!t) return; if (!p.alive) { t.style.display = 'none'; return; }
-      let lv = null, ld = 1e9; for (const id of p.units) { const v = VIEW.get(id); if (!v) continue; const d = (v.root.position.x - p.x) ** 2 + (v.root.position.z - p.z) ** 2; if (d < ld) { ld = d; lv = v; } }
-      const [sx, sy, ok] = lv ? toScreen(lv.root.position.x, lv.h + 0.55 + lv.body.position.y - lv.by, lv.root.position.z) : toScreen(p.x, 2.9, p.z); t.style.display = ok ? 'flex' : 'none'; t.style.left = sx + 'px'; t.style.top = sy + 'px';
+      // بالای کل گروه: وسط افقی گروه، بالاترین سرِ روی صفحه
+      let sx = 0, sy = 1e9, ok = false, cn = 0; for (const id of p.units) { const v = VIEW.get(id); if (!v || !v.root.visible) continue; const [hx, hy, o] = toScreen(v.root.position.x, v.h + 0.45 + v.body.position.y - v.by, v.root.position.z); sx += hx; cn++; if (hy < sy) sy = hy; ok = ok || o; }
+      if (cn) sx /= cn; else { const q = toScreen(lerpX(p, AL), 2.9, lerpZ(p, AL)); sx = q[0]; sy = q[1]; ok = q[2]; } t.style.display = ok ? 'flex' : 'none'; t.style.left = sx + 'px'; t.style.top = sy + 'px';
       t.innerHTML = `${p.name}<b>${fa(p.gems)}◆</b>`;
     });
     let near = null, nd = 64; for (const ch of sim.chests) { if (!ch.on) continue; const dd = (ch.x - me.x) ** 2 + (ch.z - me.z) ** 2; if (dd < nd) { nd = dd; near = ch; } }

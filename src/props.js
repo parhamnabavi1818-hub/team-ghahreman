@@ -72,7 +72,18 @@ function cup() {
   return g;
 }
 
-const MAKERS = { gorz, bow, sword, hammer, feather, cup };
+// چماق دیوچه: چوب گره‌دار کج با سر کلفت و چند میخ استخوانی
+function club() {
+  const g = new THREE.Group(), wood = mat('clubwood', '#6b4226'), dark = mat('clubdark', '#4a2c18'), bone = mat('bone', '#efe4c8');
+  const pts = [[0.03, -0.1], [0.036, 0.05], [0.042, 0.2], [0.06, 0.32], [0.085, 0.42], [0.095, 0.5], [0.08, 0.57], [0.0, 0.6]].map(([x, y]) => new THREE.Vector2(x, y));
+  const shaft = mesh(geo('cl_s', () => new THREE.LatheGeometry(pts, 10)), wood); shaft.rotation.z = 0.08; g.add(shaft);
+  for (const [y, a] of [[0.12, 0.5], [0.28, 2.6]]) g.add(mesh(geo('cl_k', () => new THREE.SphereGeometry(0.028, 8, 6)), dark, [Math.cos(a) * 0.04, y, Math.sin(a) * 0.04]));
+  for (let i = 0; i < 5; i++) { const a = i / 5 * Math.PI * 2 + 0.3, y = 0.44 + (i % 2) * 0.07; const sp = mesh(geo('cl_sp', () => new THREE.ConeGeometry(0.022, 0.09, 6)), bone, [Math.cos(a) * 0.088, y, Math.sin(a) * 0.088]); sp.lookAt(Math.cos(a) * 2, y, Math.sin(a) * 2); sp.rotateX(Math.PI / 2); g.add(sp); }
+  g.add(mesh(geo('cl_w', () => new THREE.CylinderGeometry(0.04, 0.04, 0.08, 8)), dark, [0, -0.02, 0]));
+  return g;
+}
+
+const MAKERS = { gorz, bow, sword, hammer, feather, cup, club };
 // bone = استخوان دست؛ at = جای مشت؛ dir = جهت محور ابزار در دستگاه استخوان (Y پایین، Z جلو)
 const HOLD = {
   gorz: { at: [0, 0.05, 0.01], dir: [0, -0.55, 1] },
@@ -81,6 +92,7 @@ const HOLD = {
   hammer: { at: [0, 0.05, 0.01], dir: [0, -0.5, 1] },
   feather: { at: [0, 0.04, 0.02], dir: [0, -1, 0.5] },
   cup: { at: [0, 0.02, 0.06], dir: [0, -1, 0.1] },
+  club: { at: [0, 0.05, 0.01], dir: [0, -0.55, 1] },
 };
 
 export function attachProp(body, kind) {
