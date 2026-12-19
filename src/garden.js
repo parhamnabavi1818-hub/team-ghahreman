@@ -4,7 +4,7 @@
 import * as THREE from 'three';
 import { mergeGeometries, mergeVertices } from 'three/addons/utils/BufferGeometryUtils.js';
 import { RULES } from './data.js';
-import { layout, MID, POOL_R } from './layout.js';
+import { layout, MID, MID2, POOL_R, PAVS, PAV_R } from './layout.js';
 
 const TAU = Math.PI * 2;
 let seed = 7; const rnd = () => ((seed = (seed * 16807) % 2147483647) / 2147483647);
@@ -170,6 +170,27 @@ function bushGeo() {
   for (let i = 0; i < 8; i++) { const a = i / 8 * TAU + rnd(), y = 0.6 + rnd() * 0.6, r = 0.78 - (y - 0.6) * 0.45; const f = solid(new THREE.IcosahedronGeometry(0.14, 1), i % 3 ? '#c8202e' : '#e2463c'); f.translate(Math.cos(a) * r, y, Math.sin(a) * r); fruits.push(smooth(f)); fruits[fruits.length - 1] = solid(fruits[fruits.length - 1], i % 3 ? '#c8202e' : '#e2463c'); }
   return mergeGeometries([leaves, ...fruits]);
 }
+// درخت انار: تنه‌ی کج، تاج گرد پر برگ، انارهای سرخ و چند گل نارنجی
+function pomTreeGeo() {
+  const parts = [];
+  for (const [x, y, z, r] of [[0, 2.1, 0, 1.15], [0.8, 1.85, 0.3, 0.8], [-0.75, 1.9, -0.25, 0.85], [0.2, 2.75, -0.2, 0.8], [-0.2, 1.75, 0.85, 0.75]]) {
+    const b = smooth(new THREE.IcosahedronGeometry(r, 2)); displace(b, p => p.multiplyScalar(1 + (fbm(p.x * 1.6 + x, p.y * 1.6 + y, p.z * 1.6) - 0.5) * 0.42)); b.translate(x, y, z); parts.push(b);
+  }
+  const can = paint(mergeGeometries(parts), (x, y, z, nx, ny) => C.set('#2b6a2a').lerp(C2.set('#7cc24e'), Math.min(1, Math.max(0, (y - 1.2) / 2.2 + ny * 0.35))));
+  const tp = []; for (let i = 0; i <= 6; i++) { const t = i / 6; tp.push(new THREE.Vector2(0.2 - 0.08 * t + (t < 0.12 ? (0.12 - t) * 1.2 : 0), t * 1.7)); }
+  const trunk = paint(smooth(new THREE.LatheGeometry(tp, 7)), (x, y, z) => C.set(fbm(x * 4, y * 4, z * 4) > 0.5 ? '#7a5a3a' : '#5e4128')); trunk.rotateZ(0.08);
+  const fr = []; for (let i = 0; i < 14; i++) { const a = i / 14 * TAU + rnd() * 0.4, y = 1.5 + rnd() * 1.3, r = 1.05 - Math.abs(y - 2.1) * 0.35; const f = solid(new THREE.IcosahedronGeometry(i % 4 ? 0.15 : 0.1, 1), i % 4 ? (i % 3 ? '#c8202e' : '#e2463c') : '#ff8a2a'); f.translate(Math.cos(a) * r, y, Math.sin(a) * r); fr.push(f); }
+  return mergeGeometries([can, trunk, ...fr].map(g => { for (const k of Object.keys(g.attributes)) if (!['position', 'normal', 'color'].includes(k)) g.deleteAttribute(k); return g.index ? g.toNonIndexed() : g; }));
+}
+// فانوس سنگی: پایه، ستون، فانوس شیشه‌ای روشن، سرپوش گنبدی
+function lampGeo() {
+  const base = solid(rbox(0.42, 0.18, 0.42, 0.05, 2).translate(0, 0.09, 0), '#d9cba8');
+  const post = solid(new THREE.CylinderGeometry(0.08, 0.1, 1.25, 8).translate(0, 0.8, 0), '#4a3a2a');
+  const cap = solid(new THREE.ConeGeometry(0.24, 0.26, 8).translate(0, 1.82, 0), '#2fb7b0');
+  const ring = solid(new THREE.CylinderGeometry(0.2, 0.2, 0.06, 8).translate(0, 1.68, 0), '#c99a3a');
+  for (const g of [base, post, cap, ring]) for (const k of Object.keys(g.attributes)) if (!['position', 'normal', 'color'].includes(k)) g.deleteAttribute(k);
+  return mergeGeometries([base, post, cap, ring].map(g => g.index ? g.toNonIndexed() : g));
+}
 // خمره‌ی سفالی با نوار لعاب فیروزه‌ای
 function jarGeo() {
   const pr = [[0.001, 0], [0.22, 0.02], [0.36, 0.25], [0.45, 0.55], [0.42, 0.8], [0.3, 1.0], [0.2, 1.08], [0.24, 1.16], [0.2, 1.18]];
@@ -205,16 +226,18 @@ export function buildGarden(world, LOW) {
   const pg = [];
   for (const rot of [0, Math.PI / 2]) pg.push(new THREE.PlaneGeometry(3.3, Rr * 2 + 1, 1, 40).rotateX(-Math.PI / 2).rotateY(rot).translate(0, 0.03, 0));
   pg.push(new THREE.RingGeometry(MID - 1.35, MID + 1.35, 160, 2).rotateX(-Math.PI / 2).translate(0, 0.035, 0));
+  pg.push(new THREE.RingGeometry(MID2 - 1.1, MID2 + 1.1, 220, 2).rotateX(-Math.PI / 2).translate(0, 0.036, 0));
+  for (const p of PAVS) pg.push(new THREE.CircleGeometry(PAV_R + 1.4, 40).rotateX(-Math.PI / 2).translate(p.x, 0.037, p.z));
   pg.push(new THREE.CircleGeometry(POOL_R + 2.3, 64).rotateX(-Math.PI / 2).translate(0, 0.04, 0));
   const paths = new THREE.Mesh(mergeGeometries(pg.map(g => worldUV(g))), pave); paths.receiveShadow = true; world.add(paths);
 
   // جدول سنگی لبه‌گرد کنار خیابان‌ها
-  const curbs = [], onOther = (x, z, self) => (self !== 'x' && Math.abs(x) < 1.75) || (self !== 'z' && Math.abs(z) < 1.75) || (self !== 'ring' && Math.abs(Math.hypot(x, z) - MID) < 1.45) || (self !== 'plaza' && Math.hypot(x, z) < POOL_R + 2.4);
+  const curbs = [], onOther = (x, z, self) => (self !== 'x' && Math.abs(x) < 1.75) || (self !== 'z' && Math.abs(z) < 1.75) || (self !== 'ring' && Math.abs(Math.hypot(x, z) - MID) < 1.45) || (self !== 'ring2' && Math.abs(Math.hypot(x, z) - MID2) < 1.2) || PAVS.some(p => Math.hypot(x - p.x, z - p.z) < PAV_R + 1.5) || (self !== 'plaza' && Math.hypot(x, z) < POOL_R + 2.4);
   for (let d = -Rr; d <= Rr; d += 0.92) for (const sg of [-1.72, 1.72]) {
     if (!onOther(sg, d, 'x') && Math.hypot(sg, d) < Rr) curbs.push([sg, d, Math.PI / 2]);
     if (!onOther(d, sg, 'z') && Math.hypot(sg, d) < Rr) curbs.push([d, sg, 0]);
   }
-  for (const [rr, self] of [[MID - 1.42, 'ring'], [MID + 1.42, 'ring'], [POOL_R + 2.37, 'plaza']]) { const n = Math.round(TAU * rr / 0.92); for (let i = 0; i < n; i++) { const a = i / n * TAU, x = Math.cos(a) * rr, z = Math.sin(a) * rr; if (!onOther(x, z, self)) curbs.push([x, z, -a + Math.PI / 2]); } }
+  for (const [rr, self] of [[MID - 1.42, 'ring'], [MID + 1.42, 'ring'], [MID2 - 1.17, 'ring2'], [MID2 + 1.17, 'ring2'], [POOL_R + 2.37, 'plaza']]) { const n = Math.round(TAU * rr / 0.92); for (let i = 0; i < n; i++) { const a = i / n * TAU, x = Math.cos(a) * rr, z = Math.sin(a) * rr; if (!onOther(x, z, self)) curbs.push([x, z, -a + Math.PI / 2]); } }
   world.add(inst(solid(rbox(0.88, 0.16, 0.3, 0.07, 2), '#e2d4b4'), lam({ vertexColors: true }), curbs, ([x, z, ry]) => [x, 0.06, z, 1, ry], false));
 
   // حوض هشت‌گوش: لبه‌ی سنگی پخ‌دار، دیواره‌ی کاشی، آب زنده، فواره‌ی سه‌طبقه
@@ -255,11 +278,11 @@ export function buildGarden(world, LOW) {
   };
   for (let v = 0; v < 3; v++) { const list = L.cypress.filter(c => c.v === v); if (list.length) world.add(inst(cypressGeo(v), folM, list, c => [c.x, 0, c.z, c.k, rnd() * TAU])); }
   // ردیف سرو بیرون دیوار
-  const outC = []; for (let i = 0; i < 72; i++) { const a = i / 72 * TAU; outC.push({ x: Math.cos(a) * (Rr + 3), z: Math.sin(a) * (Rr + 3), k: 1.05 + rnd() * 0.3 }); }
+  const NOC = Math.round(72 * Rr / 36), outC = []; for (let i = 0; i < NOC; i++) { const a = i / NOC * TAU; outC.push({ x: Math.cos(a) * (Rr + 3), z: Math.sin(a) * (Rr + 3), k: 1.05 + rnd() * 0.3 }); }
   world.add(inst(cypressGeo(1), folM, outC, c => [c.x, 0, c.z, c.k, rnd() * TAU], !LOW));
   // چنارهای بزرگ پشت دیوار (پس‌زمینه‌ی سرسبز)
   for (let v = 0; v < 2; v++) {
-    const list = []; const n = LOW ? 12 : 22; for (let i = v; i < n * 2; i += 2) { const a = i / (n * 2) * TAU + rnd() * 0.08, r = Rr + 7 + rnd() * 5; list.push({ x: Math.cos(a) * r, z: Math.sin(a) * r, k: 0.95 + rnd() * 0.4 }); }
+    const list = []; const n = Math.round((LOW ? 12 : 22) * Rr / 36); for (let i = v; i < n * 2; i += 2) { const a = i / (n * 2) * TAU + rnd() * 0.08, r = Rr + 7 + rnd() * 5; list.push({ x: Math.cos(a) * r, z: Math.sin(a) * r, k: 0.95 + rnd() * 0.4 }); }
     world.add(inst(planeTreeGeo(v), folM, list, c => [c.x, 0, c.z, c.k, rnd() * TAU], !LOW));
   }
   world.add(inst(bushGeo(), folM, L.bushes, b => [b.x, 0, b.z, b.k, b.ry]));
@@ -282,8 +305,8 @@ export function buildGarden(world, LOW) {
 
   // علف‌های لرزان و گل‌های ریز چمن
   const tufts = [], daisies = [], free = (x, z) => !L.onPath(x, z, 0.25) && Math.hypot(x, z) > POOL_R + 2.6 && L.beds.every(b => (b.x - x) ** 2 + (b.z - z) ** 2 > 7);
-  for (let i = 0; tufts.length < (LOW ? 600 : 1500) && i < 20000; i++) { const a = rnd() * TAU, r = Math.sqrt(rnd()) * (Rr + 2), x = Math.cos(a) * r, z = Math.sin(a) * r; if (free(x, z)) tufts.push({ x, z, s: 0.6 + rnd() * 0.7 }); }
-  for (let i = 0; daisies.length < (LOW ? 250 : 600) && i < 20000; i++) { const a = rnd() * TAU, r = Math.sqrt(rnd()) * Rr, x = Math.cos(a) * r, z = Math.sin(a) * r; if (free(x, z)) daisies.push({ x, z, c: rnd() < 0.7 ? '#fffaf0' : rnd() < 0.5 ? '#ffe066' : '#ff9ec4' }); }
+  for (let i = 0; tufts.length < (LOW ? 900 : 2300) && i < 20000; i++) { const a = rnd() * TAU, r = Math.sqrt(rnd()) * (Rr + 2), x = Math.cos(a) * r, z = Math.sin(a) * r; if (free(x, z)) tufts.push({ x, z, s: 0.6 + rnd() * 0.7 }); }
+  for (let i = 0; daisies.length < (LOW ? 380 : 950) && i < 20000; i++) { const a = rnd() * TAU, r = Math.sqrt(rnd()) * Rr, x = Math.cos(a) * r, z = Math.sin(a) * r; if (free(x, z)) daisies.push({ x, z, c: rnd() < 0.7 ? '#fffaf0' : rnd() < 0.5 ? '#ffe066' : '#ff9ec4' }); }
   const blades = []; for (let k = 0; k < 5; k++) { const a = k / 5 * TAU + rnd(), h = 0.22 + rnd() * 0.16, lx = Math.cos(a) * 0.07, lz = Math.sin(a) * 0.07, px = -Math.sin(a) * 0.06, pz = Math.cos(a) * 0.06; blades.push(lx - px, 0, lz - pz, lx + px, 0, lz + pz, lx * 2.4, h, lz * 2.4); }
   const bladeG = new THREE.BufferGeometry(); bladeG.setAttribute('position', new THREE.Float32BufferAttribute(blades, 3)); bladeG.computeVertexNormals();
   { const n = bladeG.attributes.normal; for (let i = 0; i < n.count; i++) n.setXYZ(i, 0, 1, 0); }   // نور یکنواخت مثل چمن، بدون سیاهی پشت تیغه
@@ -297,7 +320,7 @@ export function buildGarden(world, LOW) {
   // دسته‌گل‌های رنگی روی چمن (گل پنج‌پر + برگ زیرش)
   {
     const heads = [], leaves = [], pal = ['#ff4f7a', '#ffd23a', '#ffffff', '#ff7a2f', '#c25cff', '#ff9ec4'];
-    for (let i = 0, c = 0; c < (LOW ? 45 : 90) && i < 4000; i++) {
+    for (let i = 0, c = 0; c < (LOW ? 70 : 150) && i < 4000; i++) {
       const a = rnd() * TAU, r = Math.sqrt(rnd()) * (Rr - 1.5), x = Math.cos(a) * r, z = Math.sin(a) * r; if (!free(x, z) || L.onPath(x, z, 0.8)) continue; c++;
       const col = pal[c % pal.length], n = 5 + (rnd() * 6 | 0);
       for (let k = 0; k < n; k++) { const q = rnd() * TAU, d = Math.sqrt(rnd()) * 0.55, fx = x + Math.cos(q) * d, fz = z + Math.sin(q) * d; heads.push({ x: fx, z: fz, c: col, s: 0.8 + rnd() * 0.5 }); leaves.push({ x: fx, z: fz, s: 0.9 + rnd() * 0.5 }); }
@@ -314,7 +337,7 @@ export function buildGarden(world, LOW) {
   // دیوار آجری با سرپوش سنگی و ستون‌های گنبددار، چهار ایوان کاشی‌کاری
   const bT = brickTex(); bT.repeat.set(1.5, 0.7);
   const wallM = lam({ map: bT }), capM = lam({ color: '#efe3c6' }), domeM = lam({ color: '#2fb7b0' }), tileM = lam({ map: tileTex(1) });
-  const segs = [], pills = [], wn = 104;
+  const segs = [], pills = [], wn = Math.round(104 * Rr / 36);
   for (let i = 0; i < wn; i++) { const a = i / wn * TAU; if (Math.abs(Math.sin(a * 2)) < 0.25) continue; (i % 6 === 0 ? pills : segs).push({ a }); }
   const wr = Rr + 0.9, onW = (a, f) => [Math.cos(a) * wr, f, Math.sin(a) * wr, 1, -a + Math.PI / 2];
   world.add(inst(rbox(2.3, 1.25, 0.7, 0.06, 2), wallM, segs, o => onW(o.a, 0.62)), inst(rbox(2.4, 0.2, 0.86, 0.08, 2), capM, segs, o => onW(o.a, 1.32)));
@@ -340,6 +363,56 @@ export function buildGarden(world, LOW) {
       const dm = new THREE.Mesh(domeGeo(0.7), domeM); dm.position.set(sx, 6.4, 0); g.add(dm);
     }
     world.add(g);
+  }
+
+  // ---------- کوشک‌های گنبددار: سکوی هشت‌گوش، هشت ستون، کمربند کاشی و گنبد فیروزه‌ای ----------
+  {
+    // سقف کوشک: اگر گروه بازیکن زیرش یا کنارش باشد کل سقف شطرنجی می‌شود تا دید بسته نشود
+    const ditherM = m => { m.onBeforeCompile = sh => {
+      sh.uniforms.uFocus = focus;
+      sh.vertexShader = 'varying vec3 vWP; varying vec2 vPC;\n' + sh.vertexShader.replace('#include <project_vertex>', '#include <project_vertex>\n vWP = (modelMatrix * vec4(transformed, 1.0)).xyz; vPC = modelMatrix[3].xz;');
+      sh.fragmentShader = 'uniform vec3 uFocus; varying vec3 vWP; varying vec2 vPC;\n' + sh.fragmentShader.replace('void main() {', `void main() {
+      vec2 dd = vWP.xz - uFocus.xz; vec2 dp = uFocus.xz - vPC;
+      vec2 f = mod(floor(gl_FragCoord.xy), 2.0);
+      if (dp.x * dp.x + (dp.y + 1.0) * (dp.y + 1.0) < ${((PAV_R + 4.6) ** 2).toFixed(2)}) { if (f.x + f.y < 1.5) discard; }   // زیر کوشک: سه‌چهارم شفاف
+      else if (dd.y > -0.7 && dd.y < 5.5 && abs(dd.x) < uFocus.y + dd.y * 0.2 && f.x == f.y) discard;`); }; m.customProgramCacheKey = () => 'roofDither'; return m; };
+    const plat = new THREE.ExtrudeGeometry(oct(PAV_R), { depth: 0.24, bevelEnabled: true, bevelSize: 0.06, bevelThickness: 0.06, bevelSegments: 1 }).rotateX(-Math.PI / 2);
+    const step = new THREE.ExtrudeGeometry(oct(PAV_R + 0.45), { depth: 0.1, bevelEnabled: false }).rotateX(-Math.PI / 2);
+    const colG = mergeGeometries([new THREE.CylinderGeometry(0.13, 0.15, 2.3, 10).translate(0, 1.25, 0), new THREE.CylinderGeometry(0.22, 0.22, 0.16, 10).translate(0, 0.18, 0), new THREE.CylinderGeometry(0.24, 0.16, 0.22, 10).translate(0, 2.45, 0)].map(g => { g.deleteAttribute('uv'); return g.toNonIndexed(); }));
+    const beamT = tileTex(1); beamT.repeat.set(6, 1);
+    const beam = new THREE.CylinderGeometry(PAV_R - 0.05, PAV_R - 0.05, 0.5, 8, 1, true, Math.PI / 8), beamCap = new THREE.CylinderGeometry(PAV_R + 0.15, PAV_R + 0.15, 0.14, 8, 1, false, Math.PI / 8);
+    const domeM2 = ditherM(lam({ color: '#2fb7b0' })), beamM = ditherM(lam({ map: beamT, side: THREE.DoubleSide })), capM2 = ditherM(lam({ color: '#efe3c6' })), goldM = ditherM(lam({ color: '#f2c14e', emissive: '#7a4f00' }));
+    for (const p of PAVS) {
+      const g = new THREE.Group(); g.position.set(p.x, 0, p.z);
+      const s0 = new THREE.Mesh(step, lam({ color: '#d9cba8' })); s0.position.y = 0.01; s0.receiveShadow = true; g.add(s0);
+      const pl = new THREE.Mesh(plat, stone); pl.position.y = 0.06; pl.receiveShadow = true; g.add(pl);
+      for (let k = 0; k < 8; k++) { const a = k * Math.PI / 4 + Math.PI / 8, c = new THREE.Mesh(colG, stone); c.position.set(Math.cos(a) * (PAV_R - 0.35), 0.1, Math.sin(a) * (PAV_R - 0.35)); c.castShadow = true; g.add(c); }
+      const bm = new THREE.Mesh(beam, beamM); bm.position.y = 2.8; g.add(bm);
+      const bc = new THREE.Mesh(beamCap, capM2); bc.position.y = 3.1; g.add(bc);
+      const dm = new THREE.Mesh(domeGeo(PAV_R - 0.3), domeM2); dm.position.y = 3.15; dm.scale.y = 0.62; dm.castShadow = true; g.add(dm);
+      const fin = new THREE.Mesh(new THREE.LatheGeometry([[0.001, 0], [0.16, 0.05], [0.12, 0.25], [0.2, 0.4], [0.05, 0.62], [0.001, 0.9]].map(([r, y]) => new THREE.Vector2(r, y)), 12), goldM); fin.position.y = 3.15 + (PAV_R - 0.3) * 0.98 * 0.62; g.add(fin);
+      world.add(g);
+    }
+  }
+  // ---------- فانوس‌ها با هاله‌ی نور گرم ----------
+  if (L.lamps.length) {
+    world.add(inst(lampGeo(), lam({ vertexColors: true }), L.lamps, l => [l.x, 0, l.z, 1, 0]));
+    const glass = inst(new THREE.BoxGeometry(0.26, 0.3, 0.26), new THREE.MeshBasicMaterial({ color: '#ffe7a0' }), L.lamps, l => [l.x, 1.5, l.z, 1, 0.4], false); world.add(glass);
+    const gc = document.createElement('canvas'); gc.width = gc.height = 64; const gx = gc.getContext('2d'), gr = gx.createRadialGradient(32, 32, 0, 32, 32, 32); gr.addColorStop(0, 'rgba(255,230,150,1)'); gr.addColorStop(0.35, 'rgba(255,200,90,.45)'); gr.addColorStop(1, 'rgba(255,180,60,0)'); gx.fillStyle = gr; gx.fillRect(0, 0, 64, 64);
+    const pg2 = new THREE.BufferGeometry(); pg2.setAttribute('position', new THREE.Float32BufferAttribute(L.lamps.flatMap(l => [l.x, 1.5, l.z]), 3));
+    const gm2 = new THREE.PointsMaterial({ map: new THREE.CanvasTexture(gc), size: 1.6, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, opacity: 0.75, fog: false });
+    world.add(new THREE.Points(pg2, gm2)); tick.push(t => gm2.opacity = 0.62 + Math.sin(t * 3.1) * 0.06 + Math.sin(t * 7.3) * 0.04);
+  }
+  // ---------- باغ انار ----------
+  if (L.poms.length) world.add(inst(pomTreeGeo(), folM, L.poms, p => [p.x, 0, p.z, p.k, p.ry]));
+  // ---------- پروانه‌ها روی گل‌ها: بال‌زدن و پرواز آرام ----------
+  if (!LOW) {
+    const wing = new THREE.BufferGeometry(); wing.setAttribute('position', new THREE.Float32BufferAttribute([0, 0, 0, 0.16, 0, 0.1, 0.13, 0, -0.08, 0, 0, 0, -0.16, 0, 0.1, -0.13, 0, -0.08], 3)); wing.computeVertexNormals();
+    const NB = 26, bf = new THREE.InstancedMesh(wing, new THREE.MeshBasicMaterial({ side: THREE.DoubleSide }), NB), pal = ['#ff9a2a', '#ffffff', '#6ec8ff', '#ffd23a', '#ff6fae'], B = [];
+    for (let i = 0; i < NB; i++) { const a = rnd() * TAU, r = 8 + rnd() * (Rr - 12); B.push({ x: Math.cos(a) * r, z: Math.sin(a) * r, ph: rnd() * 10, sp: 0.4 + rnd() * 0.4, R: 1.5 + rnd() * 2.5 }); bf.setColorAt(i, C.set(pal[i % pal.length])); }
+    const M4 = new THREE.Matrix4(), Q = new THREE.Quaternion(), V = new THREE.Vector3(), Sx = new THREE.Vector3(), E = new THREE.Euler();
+    bf.frustumCulled = false; world.add(bf);
+    tick.push(t => { for (let i = 0; i < NB; i++) { const b = B[i], u = t * b.sp + b.ph, x = b.x + Math.sin(u) * b.R, z = b.z + Math.sin(u * 1.7) * b.R * 0.6, y = 0.7 + Math.sin(u * 3.1) * 0.25 + 0.3; const dx = Math.cos(u) * b.R, dz = Math.cos(u * 1.7) * 1.7 * b.R * 0.6; E.set(0, Math.atan2(dx, dz), 0); Q.setFromEuler(E); const f = Math.abs(Math.sin(t * 16 + b.ph)); Sx.set(0.25 + f * 0.9, 1, 1); M4.compose(V.set(x, y, z), Q, Sx); bf.setMatrixAt(i, M4); } bf.instanceMatrix.needsUpdate = true; });
   }
 
   world.userData.tick = (t, px) => { for (const f of tick) f(t, px); };

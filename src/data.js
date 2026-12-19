@@ -21,14 +21,14 @@ export const FOES = {
 
 export const RULES = {
   matchSec: 240,          // طول مسابقه
-  players: 8,             // تو + ۷ ربات
+  players: 10,            // تو + ۹ ربات
   maxSquad: 10,           // بیشترین قهرمان در گروه
   speed: 5.4,             // سرعت رهبر گروه (واحد در ثانیه)
-  arenaR: 36,             // شعاع باغ
-  chestCost: 2, chestStep: 1, chestMax: 6, chests: 14,
+  arenaR: 46,             // شعاع باغ
+  chestCost: 2, chestStep: 1, chestMax: 6, chests: 20,
   campSize: 4, campRespawn: 18,
   bossAt: [150, 60],      // دیو سپید در این ثانیه‌های باقی‌مانده ظاهر می‌شود
-  fogStart: 60, fogFrom: 34, fogTo: 9, fogDps: 0.03,   // مه دیو در دقیقه‌ی آخر؛ آسیب = سهم جان در ثانیه
+  fogStart: 60, fogFrom: 44, fogTo: 10, fogDps: 0.03,   // مه دیو در دقیقه‌ی آخر؛ آسیب = سهم جان در ثانیه
   respawnSec: 3, dropOnWipe: 0.5, pvp: 0.45
 };
 
@@ -39,5 +39,5 @@ export const EVENTS = [
 ];
 
 export const BOT_NAMES = ['بردیا', 'نیلوفر', 'کیان', 'سارا', 'آرمان', 'مهسا', 'رهام', 'ترانه', 'پویا', 'یاسمن', 'بهراد', 'آیدا'];
-export const COLORS = ['#38d0ff', '#e8503a', '#2f5bd8', '#5ac46a', '#b46ae8', '#e88a3a', '#f4f0e6', '#e86ab4'];
+export const COLORS = ['#38d0ff', '#e8503a', '#2f5bd8', '#5ac46a', '#b46ae8', '#e88a3a', '#f4f0e6', '#e86ab4', '#a8e83a', '#ff9a6a'];
 export const fa = n => String(n).replace(/\d/g, d => '۰۱۲۳۴۵۶۷۸۹'[d]);

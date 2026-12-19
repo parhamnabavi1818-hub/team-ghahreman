@@ -1,7 +1,7 @@
 // تیم قهرمان — موتور منطق مسابقه (بدون نمایش؛ در مرورگر و Node هر دو اجرا می‌شود)
 // Match(seed, opts) → step(dt) با گام ثابت؛ رخدادها در m.ev برای لایه‌ی نمایش جمع می‌شوند.
 import { HEROES, HERO_KEYS, GOLD, FOES, RULES as R, EVENTS, BOT_NAMES, COLORS } from './data.js';
-import { pushOut, BOSS_HOME, POOL_R } from './layout.js';
+import { pushOut, BOSS_HOME, POOL_R, chestSpots, campSpots, spawnSpots } from './layout.js';
 
 export function rng(seed) {
   let a = seed >>> 0;
@@ -23,21 +23,15 @@ export class Match {
     this.players = [];
     const NP = this.hunt ? 1 : R.players;
     for (let i = 0; i < NP; i++) {
-      const a = i / NP * Math.PI * 2 + 0.3, rr = R.arenaR * 0.72;
-      const p = { id: i, name: i === 0 ? (opts.name || 'تو') : names[i], color: COLORS[i], bot: i !== 0 || !!opts.allBots, x: Math.cos(a) * rr, z: Math.sin(a) * rr, ix: 0, iz: 0, fx: -Math.cos(a), fz: -Math.sin(a),
+      const a = i / NP * Math.PI * 2 + 0.3, sp0 = spawnSpots()[i];
+      const p = { id: i, name: i === 0 ? (opts.name || 'تو') : names[i], color: COLORS[i], bot: i !== 0 || !!opts.allBots, x: sp0.x, z: sp0.z, ix: 0, iz: 0, fx: -Math.cos(a), fz: -Math.sin(a),
         coins: 0, gems: 0, opened: 0, units: [], alive: true, respawnT: 0, pick: null, pickT: 0, ai: { t: 0, tx: 0, tz: 0, mode: 'roam' }, kills: 0, start: i === 0 ? (opts.start || 'rostam') : HERO_KEYS[Math.floor(this.r() * HERO_KEYS.length)] };
       if (this.event.k === 'archers' && !this.hunt) p.start = 'arash';
       if (this.hunt) { p.x = 0; p.z = POOL_R + 4; }
       this.players.push(p); this.addHero(p, p.start, false);
     }
-    for (let i = 0; i < (this.hunt ? 0 : 8); i++) {
-      const a = i / 8 * Math.PI * 2 + (i % 2 ? 0.2 : -0.1), rr = R.arenaR * (i % 2 ? 0.48 : 0.82);
-      const c = { x: Math.cos(a) * rr, z: Math.sin(a) * rr, ids: [], timer: 0.1 }; this.camps.push(c);
-    }
-    for (let i = 0; i < R.chests; i++) {
-      const a = i / R.chests * Math.PI * 2 + 0.6, rr = R.arenaR * (i % 2 ? 0.32 : 0.64);
-      this.chests.push({ id: i, x: Math.cos(a) * rr, z: Math.sin(a) * rr, on: true, t: 0 });
-    }
+    if (!this.hunt) for (const s of campSpots()) this.camps.push({ x: s.x, z: s.z, ids: [], timer: 0.1 });
+    chestSpots().forEach((s, i) => this.chests.push({ id: i, x: s.x, z: s.z, on: true, t: 0 }));
     for (let i = 0; i < 14; i++) this.dropAt('coin', ...this.randPoint(0.2, 0.9));
     this.ev.push({ type: 'event', e: this.event });
   }
@@ -81,7 +75,7 @@ export class Match {
       const had = c.ids.length; c.ids = c.ids.filter(id => this.units.has(id)); if (had && !c.ids.length) this.dropAt('gem', c.x, c.z);
       if (!c.ids.length && (c.timer -= dt) <= 0) { c.timer = R.campRespawn; for (let i = 0; i < R.campSize; i++) { const a = i / R.campSize * 6.28; c.ids.push(this.addFoe('divcheh', c.x + Math.cos(a) * 1.3, c.z + Math.sin(a) * 1.3, c).id); } }
     }
-    if (!this.hunt && (this.coinT -= dt) <= 0) { this.coinT = 2.5; this.dropAt('coin', ...this.randPoint(0.1, Math.min(0.9, this.fogR() / R.arenaR * 0.9))); }
+    if (!this.hunt && (this.coinT -= dt) <= 0) { this.coinT = 1.8; this.dropAt('coin', ...this.randPoint(0.1, Math.min(0.9, this.fogR() / R.arenaR * 0.9))); }
     for (const ch of this.chests) if (!ch.on && (ch.t -= dt) <= 0) { ch.on = true; this.ev.push({ type: 'chestOn', id: ch.id }); }
     for (const p of this.players) this.stepPlayer(p, dt);
     this.stepUnits(dt);

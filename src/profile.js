@@ -51,7 +51,7 @@ export function claim(i) {
 export const mul = lv => 1 + 0.1 * (lv - 1);   // همان ضریب منطق بازی
 
 // جایزه‌ی پایان مسابقه بر پایه‌ی رتبه (۰ = اول)، گوهر جمع‌شده و قهرمان‌های گروه
-const BASE = [60, 45, 36, 28, 22, 18, 14, 10], TRO = [30, 20, 12, 6, 0, -4, -8, -12], CARDS = [9, 7, 6, 5, 4, 3, 3, 2];
+const BASE = [60, 48, 40, 33, 27, 22, 18, 14, 11, 8], TRO = [30, 22, 15, 9, 4, 0, -4, -8, -11, -14], CARDS = [9, 8, 7, 6, 5, 4, 4, 3, 3, 2];
 export function reward(rank, gems, squadKeys, rnd = Math.random) {
   const coins = BASE[rank] + gems * 2, tro = Math.max(-P.trophies, TRO[rank]);
   const pool = [...new Set(squadKeys)].concat(HERO_KEYS), got = {};
