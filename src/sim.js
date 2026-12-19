@@ -113,6 +113,7 @@ export class Match {
     if (p.pick && (p.pickT -= dt) <= 0) this.choose(p, p.bot ? this.botChoice(p) : 0);
     let sp = R.speed * this.squadSpeed(p);
     let [ix, iz] = clampLen(p.ix, p.iz, 1);
+    const mv = Math.hypot(ix, iz) > 0.3; if (mv && !p.mv) for (const id of p.units) { const w = this.units.get(id); if (w) w.tgtT = 0; } p.mv = mv;   // شروع حرکت: همه فوراً هدف را بازبینی کنند
     p.x += ix * sp * dt; p.z += iz * sp * dt; pushOut(p, 0.35, p.x + ix * 3, p.z + iz * 3, sp * dt * 0.8);
     const l = Math.hypot(p.x, p.z), lim = R.arenaR - 1; if (l > lim) { p.x *= lim / l; p.z *= lim / l; }
     if (Math.abs(ix) + Math.abs(iz) > 0.05) { p.fx = ix; p.fz = iz; }
@@ -164,8 +165,9 @@ export class Match {
       if ((u.tgtT -= dt) <= 0) {
         u.tgtT = 0.25; let best = 0, bd = Infinity;
         // قهرمان‌ها برای دیوها از جای خود بیرون می‌روند، ولی برای گروه‌های دیگر فقط وقتی نزدیک باشند (رهبر تصمیم می‌گیرد بجنگد یا نه)
-        const aggroFoe = u.kind === 'foe' ? (u.aggro ? 60 : s.boss ? 7 : 4.5) : s.range + (s.ranged ? 0.5 : 2.6);
-        const aggroPvp = s.range * (s.ranged ? 0.8 : 1) + (s.ranged ? 0.2 : 0.8);
+        const mvL = u.kind === 'hero' && this.players[u.owner].mv;   // رهبر در حرکت: فرار ممکن باشد، تعقیب نه
+        const aggroFoe = u.kind === 'foe' ? (u.aggro ? 60 : s.boss ? 7 : 4.5) : s.range + (mvL ? (s.ranged ? 0 : 0.35) : (s.ranged ? 0.5 : 2.6));
+        const aggroPvp = mvL ? s.range * (s.ranged ? 0.8 : 1) : s.range * (s.ranged ? 0.8 : 1) + (s.ranged ? 0.2 : 0.8);
         const pool = u.kind === 'foe' ? heroes : all, lead = u.kind === 'hero' ? this.players[u.owner] : null;
         for (const v of pool) {
           if (v === u || !this.units.has(v.id) || !this.hostile(u, v)) continue;
@@ -174,20 +176,21 @@ export class Match {
           if (dd < bd && dd < ag * ag) { bd = dd; best = v.id; }
         }
         if (u.kind === 'foe' && best && !u.aggro) { const v = this.units.get(best); if (v && (v.x - u.hx) ** 2 + (v.z - u.hz) ** 2 > (s.boss ? 13 : 8) ** 2) best = 0; }
-        if (u.kind === 'hero' && best) { const p = this.players[u.owner]; if (d2(u, p) > 7.5 ** 2) best = 0; }   // افسار گروه: دور از رهبر نجنگ، برگرد
+        if (u.kind === 'hero' && best) { const p = this.players[u.owner]; if (d2(u, p) > (p.mv ? 3.2 : 7.5) ** 2) best = 0; }   // افسار گروه: دور از رهبر نجنگ، برگرد
         u.tgt = best;
       }
       const v = u.tgt && this.units.get(u.tgt);
       if (v) {
         const dd = Math.sqrt(d2(u, v)), reach = s.range + (v.kind === 'foe' && FOES[v.key].boss ? 1.0 : 0.3);
-        u.fx = v.x - u.x; u.fz = v.z - u.z;
-        if (dd > reach) { tx = v.x; tz = v.z; }
-        else { tx = u.x; tz = u.z; if (u.cd <= 0) this.attack(u, v, s); }
+        const run = u.kind === 'hero' && this.players[u.owner].mv;
+        if (!run) { u.fx = v.x - u.x; u.fz = v.z - u.z; }
+        if (dd > reach) { if (!run) { tx = v.x; tz = v.z; } else if (dd > reach + 1.2) u.tgt = 0; }
+        else { if (!run) { tx = u.x; tz = u.z; } if (u.cd <= 0) { if (run) { u.fx = v.x - u.x; u.fz = v.z - u.z; u.faceT = 0.3; } this.attack(u, v, s); } }
       }
       u.tx = tx; u.tz = tz;
       let dx = tx - u.x, dz = tz - u.z; const dl = Math.hypot(dx, dz);
       u.moving = dl > 0.15 && u.busy <= 0;
-      if (u.moving) { const st = Math.min(dl, speed * dt); u.x += dx / dl * st; u.z += dz / dl * st; if (!v) { u.fx = dx; u.fz = dz; } }
+      if (u.moving) { const st = Math.min(dl, speed * dt); u.x += dx / dl * st; u.z += dz / dl * st; if (!v || (u.tgt && this.players[u.owner]?.mv && !((u.faceT -= dt) > 0))) { u.fx = dx; u.fz = dz; } }
     }
     // جدا نگه داشتن یگان‌ها از هم (بدون هم‌پوشانی)
     for (let i = 0; i < all.length; i++) for (let j = i + 1; j < all.length; j++) {
@@ -212,7 +215,7 @@ export class Match {
     });
   }
   attack(u, v, s) {
-    u.cd = s.cd; u.busy = 0.25; u.hits++;
+    u.cd = s.cd; u.busy = u.kind === 'hero' && this.players[u.owner].mv ? 0 : 0.25; u.hits++;   // در فرار ضربه پا را نمی‌بندد
     if (s.ranged) {
       const dist = Math.sqrt(d2(u, v)), t = dist / (s.ranged === 'arrow' ? 22 : 14);
       this.shots = this.shots || []; this.shots.push({ from: u.id, to: v.id, owner: u.owner, key: u.key, dmg: s.dmg, t });

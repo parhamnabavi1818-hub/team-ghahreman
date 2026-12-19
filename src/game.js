@@ -21,7 +21,16 @@ const LOW = Q.has('low') || /Android|iPhone|iPad/i.test(navigator.userAgent) && 
 // ---------- صحنه ----------
 const canvas = $('gl');
 const renderer = new THREE.WebGLRenderer({ canvas, antialias: !LOW, powerPreference: 'high-performance', preserveDrawingBuffer: Q.has('shot') });
-renderer.setPixelRatio(Math.min(devicePixelRatio || 1, LOW ? 1.25 : 1.75));
+const PR_MAX = Math.min(devicePixelRatio || 1, LOW ? 1.25 : 1.75); let PR = PR_MAX; renderer.setPixelRatio(PR);
+// وضوح پویا: اگر گوشی به ۶۰ فریم نرسد، وضوح پله‌پله پایین می‌آید (و وقتی جا داشت برمی‌گردد) تا حرکت روان بماند
+const PERF = { t: 0, n: 0, sum: 0, up: 0 };
+function perfTick(dt) {
+  PERF.sum += dt; PERF.n++; if ((PERF.t += dt) < 1.5) return;
+  const ft = PERF.sum / PERF.n; PERF.t = PERF.sum = PERF.n = 0;
+  if (ft > 1 / 50 && PR > 0.85) { PR = Math.max(0.85, PR - 0.2); PERF.up = 0; renderer.setPixelRatio(PR); resize(); }
+  else if (ft < 1 / 58 && PR < PR_MAX && ++PERF.up >= 4) { PR = Math.min(PR_MAX, PR + 0.1); PERF.up = 0; renderer.setPixelRatio(PR); resize(); }
+  if (Q.has('fps')) $('timer').title = (1 / ft).toFixed(0) + 'fps pr ' + PR.toFixed(2);
+}
 renderer.outputColorSpace = THREE.SRGBColorSpace;
 renderer.toneMapping = THREE.NeutralToneMapping; renderer.toneMappingExposure = 1.0;
 renderer.shadowMap.enabled = true; renderer.shadowMap.type = LOW ? THREE.PCFShadowMap : THREE.PCFSoftShadowMap;
@@ -313,6 +322,7 @@ function frame(now) {
   requestAnimationFrame(frame);
   if (frame.freeze) return;   // برای عکس‌گیری آزمون: دوربین دستی
   const dt = Math.min(0.05, (now - last) / 1000 || 0.016); last = now;
+  if (!document.hidden && !Q.has('shot')) perfTick(dt);
   if (STG.on) { stageFrame(dt, now); renderer.render(scene, camera); return; }
   if (sim && started && !paused) {
     const me = sim.players[0];
@@ -336,20 +346,25 @@ function frame(now) {
       const ux = lerpX(u, AL), uz = lerpZ(u, AL);
       SPH.center.set(ux, 1, uz); SPH.radius = 1.2 + v.h; const vis = FR.intersectsSphere(SPH); v.root.visible = vis;
       if (!vis) { v.root.position.set(ux, 0, uz); continue; }
-      const r = v.root; r.position.set(ux, 0, uz);
+      const r = v.root, px0 = r.position.x, pz0 = r.position.z;
+      if (v.fresh === undefined) { v.fresh = 0; r.position.set(ux, 0, uz); }
+      else { const k = damp(22, dt); r.position.x += (ux - r.position.x) * k; r.position.z += (uz - r.position.z) * k; }   // نرم‌کردن لرزش کوچک هل‌دادن یگان‌ها
+      const sp = Math.hypot(r.position.x - px0, r.position.z - pz0) / Math.max(dt, 1e-3); v.spd = (v.spd || 0) + (sp - (v.spd || 0)) * damp(10, dt);
+      if (v.spd > 1.1) v.runS = true; else if (v.spd < 0.45) v.runS = false;   // آستانه‌ی دوگانه: بین ایستادن و دویدن پرپر نزند
       const yaw = Math.atan2(u.fx, u.fz); let d = yaw - r.rotation.y; d = Math.atan2(Math.sin(d), Math.cos(d)); const dy = d * damp(14, dt); r.rotation.y += dy;
       // خم شدن در پیچ، گام ضربه، فرود از آسمان
-      v.bank += ((u.moving ? Math.max(-0.35, Math.min(0.35, -dy / Math.max(dt, 1e-3) * 0.045)) : 0) - v.bank) * Math.min(1, dt * 10); v.body.rotation.z = v.bank;
+      v.bank += ((v.runS ? Math.max(-0.35, Math.min(0.35, -dy / Math.max(dt, 1e-3) * 0.045)) : 0) - v.bank) * Math.min(1, dt * 10); v.body.rotation.z = v.bank;
       let oz = 0, oy = 0; if (v.lunge > 0) { v.lunge = Math.max(0, v.lunge - dt * 3.2); const t = 1 - v.lunge; oz = Math.sin(Math.min(1, t * 1.6) * Math.PI) * 0.28 * v.h / 1.5; }
       if (v.drop > 0) { v.drop = Math.max(0, v.drop - dt * 2.6); oy = v.drop * v.drop * 4.5; if (v.drop === 0) { v.hitT = 0.14; dust(r.position.x, r.position.z); dust(r.position.x + 0.3, r.position.z - 0.2); } }
       v.body.position.set(0, v.by + oy, oz);
       v.atk -= dt;
-      if (v.atk <= 0) play(v, u.moving ? 'run' : 'idle');
+      if (v.atk <= 0) play(v, v.runS ? 'run' : 'idle');
+      if (v.cur && v.runS && v.cur === v.acts.Run) v.cur.timeScale = Math.max(0.7, Math.min(1.5, v.spd / 4.4 / (v.h / 2.2)));   // گام پا هم‌اندازه‌ی سرعت واقعی
       if (!v.mixer) { v.bob += dt * (u.moving ? 14 : 4); v.body.position.y = Math.abs(Math.sin(v.bob)) * (u.moving ? 0.18 : 0.04); }
       if (v.mixer) v.mixer.update(dt);
       if (v.spark) v.spark.rotation.y += dt * 2;
       if (v.hitT > 0 || v.hk) { v.hitT = Math.max(0, v.hitT - dt); const k = v.hitT / 0.14; v.hk = k > 0; v.body.scale.set(v.bs.x * (1 + 0.14 * k), v.bs.y * (1 - 0.12 * k), v.bs.z * (1 + 0.14 * k)); }
-      if (v.hero && u.moving && (v.dustT -= dt) <= 0) { v.dustT = 0.18 + Math.random() * 0.08; dust(r.position.x, r.position.z); }
+      if (v.hero && v.runS && (v.dustT -= dt) <= 0) { v.dustT = 0.18 + Math.random() * 0.08; dust(r.position.x, r.position.z); }
     }
     for (let i = DEAD.length - 1; i >= 0; i--) { const v = DEAD[i]; v.dead -= dt; if (v.mixer) v.mixer.update(dt); if (v.dead < 0.5) v.root.position.y -= dt * 1.2; if (v.dead <= 0) { scene.remove(v.root); DEAD.splice(i, 1); } }
     for (const pk of sim.pickups) {   // سکه و گوهر: پرش بیرون آمدن، شناوری، چرخش و سایه‌ی هماهنگ
