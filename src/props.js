@@ -88,7 +88,7 @@ const MAKERS = { gorz, bow, sword, hammer, feather, cup, club };
 const HOLD = {
   gorz: { at: [0, 0.05, 0.01], dir: [0, -0.55, 1] },
   bow: { bone: 'handL', at: [0, 0.05, 0.02], dir: [0, -1, 0.15], s: 1.3 },
-  sword: { at: [0, 0.05, 0.01], dir: [0, -0.6, 1] },
+  sword: { at: [0, 0.05, 0.01], dir: [0.35, -1, 0.55] },
   hammer: { at: [0, 0.05, 0.01], dir: [0, -0.5, 1] },
   feather: { at: [0, 0.04, 0.02], dir: [0, -1, 0.5] },
   cup: { at: [0, 0.02, 0.06], dir: [0, -1, 0.1] },
