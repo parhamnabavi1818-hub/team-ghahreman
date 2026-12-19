@@ -4,6 +4,12 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover">
 <meta name="theme-color" content="#16233a">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="apple-touch-icon" href="art/apple-touch-icon.png">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="تیم قهرمان">
 <title>تیم قهرمان</title>
 <meta name="claude:search" content="بازی سه‌بعدی تیمی با قهرمان‌های افسانه‌ای ایرانی مثل رستم، آرش، گردآفرید، کاوه، زال و جمشید. بازیکن گروهی از قهرمان‌های سرکوچک را در میدان می‌گرداند، سکه جمع می‌کند و با دشمن‌ها می‌جنگد. سبک کارتونی رنگی شبیه بازی‌های اسکواد موبایلی.">
 <style>
@@ -107,6 +113,11 @@ html,body{height:100%;overflow:hidden;background:#16233a;font-family:Vazirmatn,s
 #hUp{align-self:center;font-size:20px;padding:8px 30px}#hUp:disabled{filter:grayscale(1);opacity:.6;cursor:default}
 .mcard{display:flex;align-items:center;gap:10px;background:#fffaf0;border:3px solid #d9b46a;border-radius:16px;padding:10px;margin-bottom:8px;cursor:pointer;box-shadow:0 4px 0 #b08a48}
 .mcard.on{border-color:var(--tq);box-shadow:0 4px 0 #1b7a74}.mcard.soon{opacity:.55;cursor:default}
+.tg{display:flex;align-items:center;justify-content:space-between;background:#fffaf0;border:3px solid #d9b46a;border-radius:16px;padding:10px 14px;margin-bottom:8px;box-shadow:0 4px 0 #b08a48;font:900 17px Estedad,Vazirmatn;cursor:pointer}
+.tg small{display:block;font:600 12px Vazirmatn;color:#6b4a2a}
+.sw{width:54px;height:30px;border-radius:15px;background:#c9b48a;position:relative;transition:background .2s;flex:none}
+.sw::after{content:"";position:absolute;top:3px;right:3px;width:24px;height:24px;border-radius:50%;background:#fff;box-shadow:0 2px 0 rgba(0,0,0,.25);transition:right .2s}
+.tg.on .sw{background:#2fb37a}.tg.on .sw::after{right:27px}
 .mcard h4{font:900 17px Estedad,Vazirmatn}.mcard p{font:600 13px Vazirmatn;color:#6b4a2a}
 .mcard .tag2{margin-right:auto;font:900 12px Vazirmatn;background:#6b4a2a;color:#fff;border-radius:8px;padding:1px 8px}
 /* پایان مسابقه */
@@ -138,12 +149,14 @@ html,body{height:100%;overflow:hidden;background:#16233a;font-family:Vazirmatn,s
   <div class="mtop"><div class="chipv"><i class="tro"></i><span id="mTro">۰</span></div><div class="mtitle">تیم قهرمان</div><div class="chipv"><i class="coin2"></i><span id="mCoins">۰</span></div></div>
   <div class="mmid"><div class="plate"><div class="lv" id="mLv">۱</div><h2 id="mName">رستم</h2></div><small id="mRole"></small></div>
   <div class="mbot"><div id="roster"></div><button id="mMode">نبرد کلاسیک ▾</button><button class="btn" id="mGo">نبرد!</button></div>
-  <nav class="tabs"><button data-t="heroes">قهرمان‌ها</button><button data-t="play" class="on">نبرد</button></nav>
+  <nav class="tabs"><button data-t="heroes">قهرمان‌ها</button><button data-t="play" class="on">نبرد</button><button data-t="set">تنظیمات</button></nav>
 </div>
 <div id="heroes" class="sheet hide"><button class="x" data-close>✕</button><h3>قهرمان‌ها</h3><div id="hgrid"></div><div id="hdet"></div></div>
+<div id="set" class="sheet hide"><button class="x" data-close>✕</button><h3>تنظیمات</h3><div id="slist"></div></div>
 <div id="modes" class="sheet hide"><button class="x" data-close>✕</button><h3>حالت بازی</h3><div id="mlist"></div></div>
 <div id="end" class="screen hide"><h1 id="endT">پایان</h1><div id="endBox"><div class="rew" id="endRew"></div><div class="rew" id="endCards"></div><div id="endList"></div></div><button class="btn" id="again">ادامه</button></div>
 
 <script type="module" src="src/game.js"></script>
+<script>if ('serviceWorker' in navigator && location.protocol === 'https:') navigator.serviceWorker.register('sw.js').catch(() => {});</script>
 </body>
 </html>

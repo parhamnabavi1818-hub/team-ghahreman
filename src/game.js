@@ -13,6 +13,7 @@ import { buildClips } from './motion.js';
 import { initLoot, makeLoot, teamRingTex } from './loot.js';
 import { P, save, MODES, NEED_CARDS, NEED_COINS, canUp, upgrade, isMax, levels, avgLv, mul, reward } from './profile.js';
 import { POOL_R } from './layout.js';
+import { play as sound, music, setOn } from './audio.js';
 
 const $ = id => document.getElementById(id);
 const Q = new URLSearchParams(location.search);
@@ -214,15 +215,12 @@ function rankBoard() {
 }
 
 // ---------- صدا (ساخته‌شده با کد، بدون فایل) ----------
-let AC = null;
 const VIB = { merge: 60, bad: 40, chest: 20, slam: 25 };
-function sfx(k) {
+// صدا با بلندی متناسب با فاصله از سر تیم من (x,z اختیاری)
+function sfx(k, x, z, v = 1) {
   try { if (window.TGApp && VIB[k]) TGApp.vibrate(VIB[k]); } catch (e) { }
-  try {
-    AC = AC || new (window.AudioContext || window.webkitAudioContext)(); const t = AC.currentTime, o = AC.createOscillator(), g = AC.createGain(); o.connect(g); g.connect(AC.destination);
-    const S = { coin: [1320, 1760, 0.06, 'square', 0.05], gem: [880, 1760, 0.18, 'triangle', 0.09], pick: [523, 1046, 0.2, 'triangle', 0.1], merge: [392, 1568, 0.5, 'sawtooth', 0.08], hit: [160, 70, 0.07, 'square', 0.04], slam: [90, 40, 0.35, 'sawtooth', 0.12], chest: [660, 990, 0.25, 'triangle', 0.1], bad: [220, 110, 0.4, 'sawtooth', 0.08] }[k];
-    if (!S) return; o.type = S[3]; o.frequency.setValueAtTime(S[0], t); o.frequency.exponentialRampToValueAtTime(S[1], t + S[2]); g.gain.setValueAtTime(S[4], t); g.gain.exponentialRampToValueAtTime(0.001, t + S[2] + 0.05); o.start(t); o.stop(t + S[2] + 0.06);
-  } catch (e) { }
+  let a = v; if (x !== undefined && sim) { const me = sim.players[0]; const d = Math.hypot(x - me.x, z - me.z); a *= d < 5 ? 1 : Math.max(0, 1 - (d - 5) / 15); }
+  try { sound(k, a); } catch (e) { }
 }
 
 // ---------- ورودی: دسته‌ی لمسی هر جای صفحه + صفحه‌کلید ----------
@@ -254,7 +252,7 @@ function clearMatch() {
   fogMesh.visible = fogWall.visible = false; ['top', 'res', 'board'].forEach(i => $(i).classList.add('hide')); sim = null;
 }
 function newMatch() {
-  clearMatch(); stageOff();
+  clearMatch(); stageOff(); music('battle');
   const mode = MODES[P.mode] && !MODES[P.mode].soon ? MODES[P.mode] : MODES.classic;
   sim = new Match(Q.has('seed') ? +Q.get('seed') : (Date.now() & 0xffff), { start: startKey, event: Q.get('event') || undefined, allBots: Q.has('auto'), sec: Q.has('auto') ? undefined : mode.sec, mode: Q.get('mode') || (mode.hunt ? 'hunt' : undefined), lv: levels(), botLv: Math.max(1, Math.round(avgLv())) });
   for (const u of sim.units.values()) makeUnit(u); for (const pk of sim.pickups) makePickup(pk); for (const ch of sim.chests) makeChest(ch);
@@ -266,7 +264,7 @@ function newMatch() {
   started = true;
 }
 const FLY = []; let shakeT = 0, shakeA = 0;
-function shake(a, t) { shakeA = Math.max(shakeA, a); shakeT = Math.max(shakeT, t); }
+function shake(a, t) { if (P.shake === false) return; shakeA = Math.max(shakeA, a); shakeT = Math.max(shakeT, t); }
 function nearMe(p, d) { const me = sim.players[0]; return (p.x - me.x) ** 2 + (p.z - me.z) ** 2 < d * d; }
 function handleEvents() {
   const me = sim.players[0];
@@ -274,9 +272,9 @@ function handleEvents() {
     switch (e.type) {
       case 'spawn': { const u = sim.units.get(e.id); if (u && !VIEW.has(u.id)) { const v = makeUnit(u); if (u.kind === 'hero' && sim.t > 0.1) { v.drop = 1; ringFx(u.x, u.z, '#ffe9a0', 2, 0.5); if (nearMe({ x: u.x, z: u.z }, 16)) burst(u.x, 0.8, u.z, '#fff0b8', 14, 3); } } break; }
       case 'gone': { const v = VIEW.get(e.id); if (v) { scene.remove(v.root); VIEW.delete(e.id); } break; }
-      case 'die': { const v = VIEW.get(e.id); if (v) { VIEW.delete(e.id); v.dead = 1.6; DEAD.push(v); play(v, 'die', true); if (nearMe(v.root.position, 16)) setTimeout(() => poof(v.root.position.x, 0.4, v.root.position.z), 650); } if (e.kind === 'hero' && e.owner === 0) sfx('bad'); break; }
-      case 'hit': case 'shot': { const v = VIEW.get(e.from); if (v) { play(v, e.type === 'shot' ? 'ranged' : 'melee', true); v.atk = 0.55; v.lunge = e.type === 'shot' ? 0.6 : 1; } if (e.type === 'shot') shotFx(e.from, e.to, e.kind, e.t); else if (v && v.hero && sim.units.get(e.from)?.owner === 0) sfx('hit'); break; }
-      case 'slam': ringFx(e.x, e.z, e.gold ? '#ffd35a' : '#ffe9a0', 3.2, 0.45); if (Math.hypot(e.x - me.x, e.z - me.z) < 14) { sfx('slam'); shake(0.18, 0.15); for (let i = 0; i < 5; i++) dust(e.x + Math.cos(i * 1.26) * 1.2, e.z + Math.sin(i * 1.26) * 1.2); } break;
+      case 'die': { const v = VIEW.get(e.id); if (v) { VIEW.delete(e.id); v.dead = 1.6; DEAD.push(v); play(v, 'die', true); if (nearMe(v.root.position, 16)) setTimeout(() => poof(v.root.position.x, 0.4, v.root.position.z), 650); } if (e.kind === 'hero' && e.owner === 0) sfx('bad'); else if (v) sfx('pop', v.root.position.x, v.root.position.z, 0.8); break; }
+      case 'hit': case 'shot': { const v = VIEW.get(e.from); if (v) { play(v, e.type === 'shot' ? 'ranged' : 'melee', true); v.atk = 0.55; v.lunge = e.type === 'shot' ? 0.6 : 1; } const fu = sim.units.get(e.from); if (e.type === 'shot') { shotFx(e.from, e.to, e.kind, e.t); if (fu) sfx(e.kind === 'arrow' ? 'shoot' : 'magic', fu.x, fu.z, fu.owner === 0 ? 0.8 : 0.5); } else if (fu) { const mine = fu.owner === 0, fx = fu.x, fz = fu.z; sfx('swing', fx, fz, mine ? 0.7 : 0.4); setTimeout(() => sfx('hit', fx, fz, mine ? 1 : 0.5), 90); } break; }
+      case 'slam': ringFx(e.x, e.z, e.gold ? '#ffd35a' : '#ffe9a0', 3.2, 0.45); if (Math.hypot(e.x - me.x, e.z - me.z) < 14) { sfx('slam', e.x, e.z); shake(0.18, 0.15); for (let i = 0; i < 5; i++) dust(e.x + Math.cos(i * 1.26) * 1.2, e.z + Math.sin(i * 1.26) * 1.2); } break;
       case 'dmg': { const v = VIEW.get(e.id); const u = sim.units.get(e.id); if (v && u && (u.owner === 0 || Math.hypot(u.x - me.x, u.z - me.z) < 10)) { floatText(u.x, v.h + 0.3, u.z, fa(e.n)); hitSpark(u.x, v.h * 0.55, u.z, u.owner === 0 ? '#ffd0a0' : '#fff2b0'); v.hitT = 0.14; if (v.hero && v.atk <= 0 && !u.moving) { play(v, 'hit', true); v.atk = 0.3; } } break; }
       case 'heal': { const u = sim.units.get(e.id); if (u && u.owner === 0) ringFx(u.x, u.z, '#9dffa8', 4, 0.6); break; }
       case 'drop': { const pk = sim.pickups.find(p => p.id === e.id); if (pk) makePickup(pk, true); break; }
@@ -289,7 +287,7 @@ function handleEvents() {
       case 'full': if (toastT <= 0) toast('گروهت پر است'); break;
       case 'wipe': if (e.p === 0) { banner('گروهت شکست خورد', e.lose ? `${fa(e.lose)} گوهر روی زمین ریخت` : 'چند لحظه‌ی دیگر برمی‌گردی', 2.4); $('pick').classList.add('hide'); } break;
       case 'boss': shake(0.6, 0.5); if (!sim.hunt) banner('دیو سپید آمد!', 'وسط باغ، کنار حوض. گوهر زیادی دارد', 2.8); break;
-      case 'wave': shake(0.25, 0.3); sfx('slam'); banner(`موج ${fa(e.n)} از ${fa(e.last)}`, e.n === e.last ? 'دیو سپید با سپاهش آمد!' : 'دیوچه‌ها از دروازه‌ها می‌آیند', 2.2); break;
+      case 'wave': shake(0.25, 0.3); sfx('horn'); banner(`موج ${fa(e.n)} از ${fa(e.last)}`, e.n === e.last ? 'دیو سپید با سپاهش آمد!' : 'دیوچه‌ها از دروازه‌ها می‌آیند', 2.2); break;
       case 'rain': ringFx(0, 0, '#c58cff', 30, 1.2); break;
       case 'end': endMatch(e.rank); break;
     }
@@ -301,6 +299,7 @@ function endMatch(rank) {
   started = false; $('pick').classList.add('hide');
   for (const id of sim.players[rank[0]].units) { const v = VIEW.get(id); if (v) play(v, 'win'); }
   const pos = rank.indexOf(0);
+  const won = sim.hunt ? sim.hunt.win : pos < 3; music(null); setTimeout(() => sfx(won ? 'win' : 'lose'), 900);
   setTimeout(() => {
     $('endT').textContent = sim.hunt ? (sim.hunt.win ? 'دیوها شکست خوردند!' : `تا موج ${fa(sim.hunt.wave)} دوام آوردی`) : pos === 0 ? 'پیروز شدی!' : pos < 3 ? `نفر ${fa(pos + 1)} شدی` : `نفر ${fa(pos + 1)}`;
     const me = sim.players[0], keys = me.units.map(id => sim.units.get(id)?.key).filter(Boolean);
@@ -467,9 +466,9 @@ function stageFrame(dt, now) {
 // ---------- منو ----------
 const heroArt = k => 'art/' + HEROES[k].art;
 function showMenu() {
-  $('menu').classList.remove('hide'); stageOn(); renderMenu();
+  music('menu'); $('menu').classList.remove('hide'); stageOn(); renderMenu();
 }
-function hideMenu() { $('menu').classList.add('hide'); for (const id of ['heroes', 'modes']) $(id).classList.add('hide'); }
+function hideMenu() { $('menu').classList.add('hide'); for (const id of ['heroes', 'modes', 'set']) $(id).classList.add('hide'); }
 function renderMenu() {
   $('mTro').textContent = fa(P.trophies); $('mCoins').textContent = fa(P.coins);
   const h = HEROES[P.sel]; $('mName').textContent = h.fa; $('mLv').textContent = fa(P.heroes[P.sel].lv); $('mRole').textContent = h.role;
@@ -493,10 +492,18 @@ function renderHeroes() {
     <div class="row"><span>آسیب هر ضربه</span><span>${fa(Math.round(hh.dmg * a))}${mx ? '' : ` <em>← ${fa(Math.round(hh.dmg * b))}</em>`}</span></div>
     ${mx ? '<div class="row"><b>به بالاترین سطح رسیده</b></div>' : `<button class="btn" id="hUp" ${canUp(k) ? '' : 'disabled'}>ارتقا • ${fa(NEED_COINS[H.lv])} سکه</button>
     ${H.cards < NEED_CARDS[H.lv] ? `<div class="row" style="justify-content:center"><span>${fa(NEED_CARDS[H.lv] - H.cards)} کارت دیگر لازم است (از جایزه‌ی نبردها)</span></div>` : P.coins < NEED_COINS[H.lv] ? `<div class="row" style="justify-content:center"><span>${fa(NEED_COINS[H.lv] - P.coins)} سکه‌ی دیگر لازم است</span></div>` : ''}`}`;
-  const up = $('hUp'); if (up) up.onclick = () => { if (!upgrade(k)) return; sfx('merge'); pillar(STG.pos.x, STG.pos.z); burst(STG.pos.x, 1.6, STG.pos.z, '#ffd35a', 34, 5); if (STG.v) { play(STG.v, 'win', true); STG.v.once = 1.4; STG.v.land = 0.18; } renderMenu(); renderHeroes(); };
+  const up = $('hUp'); if (up) up.onclick = () => { if (!upgrade(k)) { sfx('bad', undefined, undefined, 0.5); return; } sfx('upgrade'); pillar(STG.pos.x, STG.pos.z); burst(STG.pos.x, 1.6, STG.pos.z, '#ffd35a', 34, 5); if (STG.v) { play(STG.v, 'win', true); STG.v.once = 1.4; STG.v.land = 0.18; } renderMenu(); renderHeroes(); };
 }
-function openSheet(id) { for (const x of ['heroes', 'modes']) $(x).classList.toggle('hide', x !== id); document.querySelectorAll('.tabs button').forEach(b => b.classList.toggle('on', (b.dataset.t === 'heroes') === (id === 'heroes'))); if (id === 'heroes') renderHeroes(); if (id === 'modes') renderModes(); }
+function openSheet(id) { for (const x of ['heroes', 'modes', 'set']) $(x).classList.toggle('hide', x !== id); document.querySelectorAll('.tabs button').forEach(b => b.classList.toggle('on', b.dataset.t === (id === 'heroes' || id === 'set' ? id : 'play'))); if (id === 'heroes') renderHeroes(); if (id === 'modes') renderModes(); }
 function closeSheets() { openSheet(null); }
+// تنظیمات: موسیقی، صدا، لرزش صفحه — ذخیره در پروفایل
+const SETS = [['mus', 'موسیقی', 'آهنگ دستگاه شور در منو و نبرد'], ['sfx', 'صداها', 'ضربه، سکه، کرنا و…'], ['shake', 'لرزش دوربین', 'تکان صفحه در ضربه‌های سنگین']];
+const setv = k => P[k] !== false;
+function applySets() { setOn('mus', setv('mus')); setOn('sfx', setv('sfx')); }
+function renderSets() {
+  const l = $('slist'); l.innerHTML = '';
+  for (const [k, t, d] of SETS) { const b = document.createElement('div'); b.className = 'tg' + (setv(k) ? ' on' : ''); b.innerHTML = `<div>${t}<small>${d}</small></div><span class="sw"></span>`; b.onclick = () => { P[k] = !setv(k); save(); applySets(); b.classList.toggle('on', setv(k)); sfx('click'); }; l.appendChild(b); }
+}
 function renderModes() {
   const l = $('mlist'); l.innerHTML = '';
   for (const [k, m] of Object.entries(MODES)) { const d = document.createElement('div'); d.className = 'mcard' + (k === P.mode ? ' on' : '') + (m.soon ? ' soon' : ''); d.innerHTML = `<div><h4>${m.fa}</h4><p>${m.d}</p></div>${m.soon ? '<span class="tag2">به‌زودی</span>' : ''}`; if (!m.soon) d.onclick = () => { P.mode = k; save(); renderMenu(); closeSheets(); }; l.appendChild(d); }
@@ -507,9 +514,10 @@ function renderModes() {
   await loadAll(p => { $('loadBar').firstElementChild.style.width = Math.round(p * 100) + '%'; });
   $('loading').classList.add('hide');
   if (!Q.has('hero')) startKey = P.sel;
-  $('mGo').onclick = () => { sfx('pick'); hideMenu(); startKey = P.sel; newMatch(); };
+  $('mGo').onclick = () => { sfx('horn', undefined, undefined, 0.7); hideMenu(); startKey = P.sel; newMatch(); };
   $('mMode').onclick = () => openSheet('modes');
-  document.querySelectorAll('.tabs button').forEach(b => b.onclick = () => b.dataset.t === 'heroes' ? openSheet('heroes') : closeSheets());
+  document.querySelectorAll('.tabs button').forEach(b => b.onclick = () => { sfx('click'); if (b.dataset.t === 'heroes') openSheet('heroes'); else if (b.dataset.t === 'set') { renderSets(); openSheet('set'); } else closeSheets(); });
+  applySets();
   document.querySelectorAll('[data-close]').forEach(b => b.onclick = closeSheets);
   $('again').onclick = () => { $('end').classList.add('hide'); clearMatch(); started = false; showMenu(); };
   if (Q.has('auto')) newMatch(); else showMenu();
