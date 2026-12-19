@@ -237,6 +237,15 @@ function tutorial(me) {
   el.className = TUT.s === 0 ? 's0' : 's1';
   el.lastChild.textContent = TUT.s === 0 ? 'انگشتت را روی صفحه بکش تا تیمت راه برود' : 'برو کنار صندوقچه؛ با سکه باز می‌شود و قهرمان تازه می‌دهد';
 }
+// ---------- به‌روزرسانی خودکار: نسخه‌ی تازه که منتشر شد، بازی در منو خودش را تازه می‌کند ----------
+const VER = document.querySelector('meta[name=tg-ver]')?.content; let NEWVER = false;
+function inMenu() { return !started && !$('menu').classList.contains('hide'); }
+function applyUpdate() { const t = $('upd'); t.classList.remove('hide'); setTimeout(() => location.reload(), 1300); }
+async function checkVer() {
+  if (!VER || NEWVER || !navigator.onLine) return;
+  try { const j = await (await fetch('version.json?t=' + Date.now(), { cache: 'no-store' })).json(); if (j.v && j.v !== VER) { NEWVER = true; if (inMenu()) applyUpdate(); } } catch (e) { }
+}
+if (VER) { setTimeout(checkVer, 4000); setInterval(checkVer, 180000); document.addEventListener('visibilitychange', () => { if (!document.hidden) checkVer(); }); }
 function toScreen(x, y, z) { v3.set(x, y, z).project(camera); return [(v3.x + 1) / 2 * innerWidth, (1 - v3.y) / 2 * innerHeight, v3.z < 1]; }
 function floatText(x, y, z, txt, cls) { if (tags.childElementCount > 60) return; const [sx, sy, ok] = toScreen(x, y, z); if (!ok) return; const d = document.createElement('div'); d.className = 'dmg ' + (cls || ''); d.textContent = txt; d.style.left = sx + 'px'; d.style.top = sy + 'px'; tags.appendChild(d); setTimeout(() => d.remove(), 800); }
 let bannerT = 0, toastT = 0;
@@ -569,10 +578,10 @@ function renderModes() {
   document.querySelectorAll('.tabs button').forEach(b => b.onclick = () => { sfx('click'); if (b.dataset.t === 'heroes') openSheet('heroes'); else if (b.dataset.t === 'set') { renderSets(); openSheet('set'); } else closeSheets(); });
   applySets();
   document.querySelectorAll('[data-close]').forEach(b => b.onclick = closeSheets);
-  $('again').onclick = () => { $('end').classList.add('hide'); clearMatch(); started = false; showMenu(); };
+  $('again').onclick = () => { if (NEWVER) return applyUpdate(); $('end').classList.add('hide'); clearMatch(); started = false; showMenu(); };
   if (Q.has('auto')) newMatch(); else showMenu();
   requestAnimationFrame(frame);
-  window.TG = { get sim() { return sim; }, scene, camera, VIEW, renderer, P, openSheet, showMenu,
+  window.TG = { get sim() { return sim; }, get newVer() { return NEWVER; }, VER, scene, camera, VIEW, renderer, P, openSheet, showMenu,
     freeze(v) { frame.freeze = v; },
     pause(v) { paused = v; if (!v) last = performance.now(); },
     back() { if (!$('pick').classList.contains('hide')) { return false; } if (started) return true; if (!$('heroes').classList.contains('hide') || !$('modes').classList.contains('hide')) { closeSheets(); return true; } if (!$('end').classList.contains('hide')) { $('again').onclick(); return true; } return false; } };

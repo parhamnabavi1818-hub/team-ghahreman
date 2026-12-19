@@ -114,8 +114,12 @@ export class Match {
     let sp = R.speed * this.squadSpeed(p);
     let [ix, iz] = clampLen(p.ix, p.iz, 1);
     const mv = Math.hypot(ix, iz) > 0.3; if (mv && !p.mv) for (const id of p.units) { const w = this.units.get(id); if (w) w.tgtT = 0; } p.mv = mv;   // شروع حرکت: همه فوراً هدف را بازبینی کنند
-    p.x += ix * sp * dt; p.z += iz * sp * dt; pushOut(p, 0.35, p.x + ix * 3, p.z + iz * 3, sp * dt * 0.8);
+    // شتاب نرم: رسیدن به سرعت کامل در ~۰٫۲ ثانیه و ایستادن در ~۰٫۱۵ ثانیه (بی‌پرش، ولی هنوز فرمان‌پذیر)
+    const wx = ix * sp, wz = iz * sp, ddx = wx - (p.vx || 0), ddz = wz - (p.vz || 0), dl0 = Math.hypot(ddx, ddz), acc = (mv ? 30 : 40) * dt;
+    if (dl0 > acc) { p.vx = (p.vx || 0) + ddx / dl0 * acc; p.vz = (p.vz || 0) + ddz / dl0 * acc; } else { p.vx = wx; p.vz = wz; }
+    const ox = p.x, oz = p.z; p.x += p.vx * dt; p.z += p.vz * dt; pushOut(p, 0.35, p.x + ix * 3, p.z + iz * 3, sp * dt * 0.8);
     const l = Math.hypot(p.x, p.z), lim = R.arenaR - 1; if (l > lim) { p.x *= lim / l; p.z *= lim / l; }
+    p.lvx = (p.x - ox) / dt; p.lvz = (p.z - oz) / dt;   // سرعت واقعی رهبر (پس از برخورد) برای پیش‌بینی جای گروه
     if (Math.abs(ix) + Math.abs(iz) > 0.05) { p.fx = ix; p.fz = iz; }
     // صندوقچه: رهبر کنارش برود و سکه بس باشد
     if (!p.pick) for (const ch of this.chests) {
@@ -188,16 +192,26 @@ export class Match {
         else { if (!run) { tx = u.x; tz = u.z; } if (u.cd <= 0) { if (run) { u.fx = v.x - u.x; u.fz = v.z - u.z; u.faceT = 0.3; } this.attack(u, v, s); } }
       }
       u.tx = tx; u.tz = tz;
-      let dx = tx - u.x, dz = tz - u.z; const dl = Math.hypot(dx, dz);
-      u.moving = dl > 0.15 && u.busy <= 0;
-      if (u.moving) { const st = Math.min(dl, speed * dt); u.x += dx / dl * st; u.z += dz / dl * st; if (!v || (u.tgt && this.players[u.owner]?.mv && !((u.faceT -= dt) > 0))) { u.fx = dx; u.fz = dz; } }
+      // سرعت دلخواه: در گروه = سرعت رهبر + کشش فنری به جای خود؛ در تعقیب = رو به هدف با آهسته‌شدن نزدیک آن
+      const dx = tx - u.x, dz = tz - u.z, dl = Math.hypot(dx, dz), P0 = u.kind === 'hero' ? this.players[u.owner] : null;
+      let wx = 0, wz = 0;
+      if (u.busy <= 0) {
+        if (P0 && (!v || this.players[u.owner].mv)) { wx = (P0.lvx || 0) + dx * 5; wz = (P0.lvz || 0) + dz * 5; }
+        else if (dl > 0.05) { const k = Math.min(speed, dl * 7) / dl; wx = dx * k; wz = dz * k; }
+        const wl = Math.hypot(wx, wz); if (wl > speed) { wx *= speed / wl; wz *= speed / wl; }
+      }
+      const ax = wx - (u.vx || 0), az = wz - (u.vz || 0), al = Math.hypot(ax, az), A = (u.kind === 'hero' ? 42 : 26) * dt;
+      if (al > A) { u.vx = (u.vx || 0) + ax / al * A; u.vz = (u.vz || 0) + az / al * A; } else { u.vx = wx; u.vz = wz; }
+      const vl = Math.hypot(u.vx, u.vz); u.moving = vl > 0.4;
+      u.x += u.vx * dt; u.z += u.vz * dt;
+      if (vl > 0.6 && (!v || (u.tgt && this.players[u.owner]?.mv && !((u.faceT -= dt) > 0)))) { u.fx = u.vx; u.fz = u.vz; }
     }
     // جدا نگه داشتن یگان‌ها از هم (بدون هم‌پوشانی)
     for (let i = 0; i < all.length; i++) for (let j = i + 1; j < all.length; j++) {
       const a = all[i], b = all[j]; if (!this.units.has(a.id) || !this.units.has(b.id)) continue;
       const ra = a.kind === 'foe' && FOES[a.key].boss ? 1.2 : 0.45, rb = b.kind === 'foe' && FOES[b.key].boss ? 1.2 : 0.45, min = ra + rb;
       const dx = b.x - a.x, dz = b.z - a.z, dd = dx * dx + dz * dz;
-      if (dd > 0.0001 && dd < min * min) { const l = Math.sqrt(dd), push = (min - l) * 0.5; a.x -= dx / l * push; a.z -= dz / l * push; b.x += dx / l * push; b.z += dz / l * push; }
+      if (dd > 0.0001 && dd < min * min) { const l = Math.sqrt(dd), push = (min - l) * 0.4; a.x -= dx / l * push; a.z -= dz / l * push; b.x += dx / l * push; b.z += dz / l * push; }
     }
     for (const u of all) if (this.units.has(u.id)) pushOut(u, u.kind === 'foe' && FOES[u.key].boss ? 1.1 : 0.4, u.tx, u.tz, 0.12);
     // درمان زال
