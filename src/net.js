@@ -42,10 +42,11 @@ export class NetMatch {
     const a = q(ix), b = q(iz); if (a !== this.ix || b !== this.iz) { this.ix = a; this.iz = b; this.sent.push([performance.now(), a, b]); if (this.sent.length > 40) this.sent.shift(); }
   }
   pick(i) { this.c = i; this.cs++; }
+  emote(i) { this.e = i; this.es = (this.es || 0) + 1; }
   async loop() {
     while (this.on) {
       const t0 = performance.now();
-      const r = await api('sync', { tok: this.tok, m: this.id, from: this.cur, ix: this.ix / 64, iz: this.iz / 64, c: this.c, cs: this.cs, h: this.h }, 6000);
+      const r = await api('sync', { tok: this.tok, m: this.id, from: this.cur, ix: this.ix / 64, iz: this.iz / 64, c: this.c, cs: this.cs, e: this.e, es: this.es || 0, h: this.h }, 6000);
       if (!this.on) break;
       if (!r.ok) {
         if (r.st === 404) { this.on = false; this.gone = true; break; }
@@ -67,6 +68,7 @@ export class NetMatch {
       if (a === 'b') { p.bot = true; }
       else if (a === 'h') { p.bot = false; p.ix = p.iz = 0; }
       else if (a === 'c') { if (p.pick) sim.choose(p, b); }
+      else if (a === 'e') { if (s !== this.me && this.onEmote) this.onEmote(s, b); }
       else if (!p.bot) {
         p.ix = a / 64; p.iz = b / 64;
         if (s === this.me) { for (let i = this.sent.length - 1; i >= 0; i--) if (this.sent[i][1] === a && this.sent[i][2] === b) { const L = (now - this.sent[i][0]) / 1000; if (L < 1.5) this.lat += (L - this.lat) * 0.25; this.sent.splice(0, i + 1); break; } }

@@ -207,6 +207,11 @@ const ease3 = t => t * t * t;
 const easeBack = t => { const c = 1.9; return 1 + (c + 1) * (t - 1) ** 3 + c * (t - 1) ** 2; };
 // ---------- جلوه‌ها ----------
 const FX = [];
+// پس از جلو رفتن یک‌جا (برگشت از پس‌زمینه): جلوه‌های گذرای انباشته را تمام کن تا صفحه پر از نور و عدد نشود
+function flushFx() {
+  for (let i = FX.length - 1; i >= 0; i--) { const f = FX[i]; if (f.keep) continue; try { f.up(1); } catch (e) { } scene.remove(f.m); FX.splice(i, 1); }
+  tags.querySelectorAll('.dmg').forEach(d => d.remove()); CAMSNAP = true;
+}
 function ringFx(x, z, col, r1, dur) { const m = new THREE.Mesh(new THREE.RingGeometry(0.8, 1, 40), new THREE.MeshBasicMaterial({ color: col, transparent: true, opacity: 0.9, depthWrite: false, side: THREE.DoubleSide })); m.rotation.x = -Math.PI / 2; m.position.set(x, 0.1, z); scene.add(m); FX.push({ m, t: 0, dur, up: t => { const k = 0.3 + t * r1; m.scale.setScalar(k); m.material.opacity = 0.9 * (1 - t); } }); }
 const arrowG = new THREE.CylinderGeometry(0.03, 0.03, 0.9, 5), arrowM = toonMat('#5a3a1c'), sparkG = new THREE.SphereGeometry(0.18, 8, 6);
 function shotFx(from, to, kind, dur, col) {
@@ -348,8 +353,8 @@ function showPick(keys) {
 }
 function rankBoard() {
   const r = sim.rank(), el = $('board'); let h = '';
-  r.slice(0, 5).forEach((p, i) => { h += `<div class="${p.id === MEI ? 'me' : ''}"><span><span class="c" style="background:${p.color}"></span>${fa(i + 1)}. ${p.name}</span><span>${fa(p.gems)}</span></div>`; });
-  const myI = r.findIndex(p => p.id === MEI); if (myI > 4) h += `<div class="me"><span>${fa(myI + 1)}. ${r[myI].name}</span><span>${fa(r[myI].gems)}</span></div>`;
+  r.slice(0, 5).forEach((p, i) => { h += `<div class="${p.id === MEI ? 'me' : ''}"><span><span class="c" style="background:${p.color}"></span>${fa(i + 1)}. ${esc(p.name)}</span><span>${fa(p.gems)}</span></div>`; });
+  const myI = r.findIndex(p => p.id === MEI); if (myI > 4) h += `<div class="me"><span>${fa(myI + 1)}. ${esc(r[myI].name)}</span><span>${fa(r[myI].gems)}</span></div>`;
   el.innerHTML = h;
 }
 
@@ -387,28 +392,28 @@ function readInput() {
 }
 
 // ---------- حلقه‌ی بازی ----------
-let MEI = 0, NET = null, QUIET = false;   // جایگاه من در مسابقه (چندنفره: هر جایی) و اتصال شبکه
+let MEI = 0, NET = null, QUIET = false, CAMSNAP = false;   // جایگاه من در مسابقه (چندنفره: هر جایی) و اتصال شبکه
 let paused = false, sim = null, acc = 0, last = 0, camPos = new THREE.Vector3(0, 30, 30), camLook = new THREE.Vector3(), camLead = new THREE.Vector3(), started = false, startKey = 'rostam';
 if (Q.has('hero') && HEROES[Q.get('hero')]) startKey = Q.get('hero');   // آزمون: ?hero=zal&auto
 function clearMatch() {
   TUT = null; $('tip').classList.add('hide');
   for (const v of VIEW.values()) scene.remove(v.root); VIEW.clear(); for (const v of DEAD) scene.remove(v.root); DEAD.length = 0; for (const p of PK.values()) scene.remove(p.g); PK.clear(); for (const c of CH) c && scene.remove(c.g); CH.length = 0; for (const f of FLY) scene.remove(f.m); FLY.length = 0;
   for (const f of FX) scene.remove(f.m); FX.length = 0; tags.querySelectorAll('.tag').forEach(t => t.remove()); tagEls.length = 0; chestTag.className = 'ctag hide';
-  fogMesh.visible = fogWall.visible = false; ['top', 'res', 'board'].forEach(i => $(i).classList.add('hide')); sim = null;
+  fogMesh.visible = fogWall.visible = false; ['top', 'res', 'board', 'emo', 'emoBar', 'resp', 'vs'].forEach(i => $(i).classList.add('hide')); for (const b of EMOS) b.el.remove(); EMOS.length = 0; sim = null;
   if (NET) { NET.on = false; NET = null; } MEI = 0; $('cd').classList.add('hide'); $('netw').classList.add('hide'); PO.x = PO.z = 0; PO.buf.length = 0;
 }
 function newMatch(mi) {
   clearMatch(); stageOff(); music('battle');
   const mode = MODES[P.mode] && !MODES[P.mode].soon && !MODES[P.mode].online ? MODES[P.mode] : MODES.classic;
-  if (mi) { MEI = mi.me; NET = new NetMatch(mi); sim = new Match(mi.seed, { humans: mi.hu, sec: mi.sec, botLv: mi.botLv }); $('cd').classList.remove('hide'); }   // چندنفره: همه با یک بذر و یک فهرست بازیکن
+  if (mi) { MEI = mi.me; NET = new NetMatch(mi); NET.onEmote = showEmote; sim = new Match(mi.seed, { humans: mi.hu, sec: mi.sec, botLv: mi.botLv }); $('cd').classList.remove('hide'); }   // چندنفره: همه با یک بذر و یک فهرست بازیکن
   else sim = new Match(Q.has('seed') ? +Q.get('seed') : (Date.now() & 0xffff), { start: startKey, event: Q.get('event') || undefined, allBots: Q.has('auto'), sec: Q.has('auto') ? undefined : mode.sec, mode: Q.get('mode') || (mode.hunt ? 'hunt' : undefined), lv: levels(), botLv: Math.max(1, Math.round(avgLv())) });
   for (const u of sim.units.values()) makeUnit(u); for (const pk of sim.pickups) makePickup(pk); for (const ch of sim.chests) makeChest(ch);
   tags.querySelectorAll('.tag').forEach(t => t.remove()); tagEls.length = 0;
   for (const p of sim.players) { const t = document.createElement('div'); t.className = 'tag'; t.style.color = p.color; tags.appendChild(t); tagEls.push(t); }
-  ['top', 'res', 'board'].forEach(i => $(i).classList.toggle('hide', i === 'board' && !!sim.hunt));
-  sim.ev.length = 0; if (sim.hunt) banner('شکار دیو', 'ده موج دیو در راه است؛ سکه جمع کن، گروهت را بزرگ کن و زنده بمان', 3.2); else banner('رویداد: ' + sim.event.fa, sim.event.d, 3.2);
+  ['top', 'res', 'board', 'emo'].forEach(i => $(i).classList.toggle('hide', i === 'board' && !!sim.hunt));
+  sim.ev.length = 0; if (sim.hunt) banner('شکار دیو', 'ده موج دیو در راه است؛ سکه جمع کن، گروهت را بزرگ کن و زنده بمان', Q.has('auto') ? 3.2 : 5.6); else banner('رویداد: ' + sim.event.fa, sim.event.d, Q.has('auto') ? 3.2 : 5.6);
   const me = sim.players[MEI]; camLook.set(me.x, 0, me.z); camPos.set(me.x, 12, me.z + 9);
-  started = true;
+  started = true; if (!Q.has('auto')) showVs(!!mi);
 }
 const FLY = []; let shakeT = 0, shakeA = 0;
 function shake(a, t) { if (P.shake === false) return; shakeA = Math.max(shakeA, a); shakeT = Math.max(shakeT, t); }
@@ -432,7 +437,7 @@ function handleEvents() {
       case 'merge': { const u = sim.units.get(e.id); const old = VIEW.get(e.id); if (old) { dropView(old); VIEW.delete(e.id); } if (u) { makeUnit(u); ringFx(u.x, u.z, '#ffd35a', 5, 0.8); if (nearMe({ x: u.x, z: u.z }, 18)) { pillar(u.x, u.z); burst(u.x, 1.2, u.z, '#ffd35a', 30, 5); } } if (e.p === MEI) { shake(0.35, 0.25); sfx('merge'); banner(HEROES[e.key].fa + ' زرین شد!', 'سه قهرمان یکسان یکی شدند', 1.8); } break; }
       case 'need': if (toastT <= 0) toast(`برای این صندوقچه ${fa(e.cost)} سکه لازم است`); break;
       case 'full': if (toastT <= 0) toast('گروهت پر است'); break;
-      case 'wipe': if (e.p === MEI) { banner('گروهت شکست خورد', e.lose ? `${fa(e.lose)} گوهر روی زمین ریخت` : 'چند لحظه‌ی دیگر برمی‌گردی', 2.4); $('pick').classList.add('hide'); } break;
+      case 'wipe': if (e.by >= 0) botEmote(e.by, [1, 5, 3]); botEmote(e.p, [2, 4]); if (e.p === MEI) { banner('گروهت شکست خورد', e.lose ? `${fa(e.lose)} گوهر روی زمین ریخت` : 'چند لحظه‌ی دیگر برمی‌گردی', 2.4); $('pick').classList.add('hide'); } break;
       case 'boss': shake(0.6, 0.5); if (!sim.hunt) banner('دیو سپید آمد!', 'وسط باغ، کنار حوض. گوهر زیادی دارد', 2.8); break;
       case 'pierce': { pierceFx(e); const v = VIEW.get(e.from); sfx('shoot', e.x, e.z); sfx('magic', e.x, e.z, 0.7); skillTag(v, 'تیر آرش!'); if (nearMe({ x: e.x, z: e.z }, 6)) shake(0.08, 0.12); break; }
       case 'dash': { const v = VIEW.get(e.id); for (let i = 0; i < 5; i++) { const k = i / 4; dust(e.x0 + (e.x1 - e.x0) * k, e.z0 + (e.z1 - e.z0) * k); } if (v) { v.spin = 1; ringFx(e.x1, e.z1, e.gold ? '#ffd35a' : '#ffffff', 2.0, 0.32); skillTag(v, 'یورش!'); } sfx('swing', e.x1, e.z1); setTimeout(() => sfx('swing', e.x1, e.z1, 0.8), 120); if (nearMe({ x: e.x1, z: e.z1 }, 6)) hitStop(0.04); break; }
@@ -460,8 +465,11 @@ function endMatch(rank) {
     $('endList').classList.toggle('hide', !!sim.hunt);
     $('endRew').innerHTML = R ? `<div class="it"><i class="coin2"></i><span dir="ltr">+${fa(R.coins)}</span></div><div class="it" style="animation-delay:.12s"><i class="tro"></i><span dir="ltr">${R.tro >= 0 ? '+' : '−'}${fa(Math.abs(R.tro))}</span></div>` : '';
     $('endCards').innerHTML = R ? Object.entries(R.cards).map(([k, n], i) => `<div class="card2" style="animation-delay:${0.25 + i * 0.1}s"><div style="background-image:url(art/${HEROES[k].art})"></div><b dir="ltr">+${fa(n)}</b></div>`).join('') : '';
-    $('endList').innerHTML = rank.map((id, i) => { const p = sim.players[id]; return `<div class="${id === MEI ? 'me' : ''}"><span>${fa(i + 1)}. ${p.name}</span><span>${fa(p.gems)} گوهر</span></div>`; }).join('');
-    $('end').classList.remove('hide');
+    $('endList').innerHTML = rank.map((id, i) => { const p = sim.players[id]; return `<div class="${id === MEI ? 'me' : ''}"><span>${fa(i + 1)}. ${esc(p.name)}</span><span>${fa(p.gems)} گوهر</span></div>`; }).join('');
+    const top = sim.hunt ? [{ id: MEI, key: keys[0] || startKey, gold: false, name: me.name, gems: me.gems, win: sim.hunt.win }]
+      : rank.slice(0, 3).map(id => { const p = sim.players[id], k = (p.lastKeys && p.lastKeys[0]) || { key: p.start }; return { id, key: k.key || p.start, gold: !!k.gold, name: p.name, gems: p.gems, color: p.color, win: true }; });
+    podiumOn(top, pos);
+    $('end').classList.add('pod'); $('end').classList.remove('hide');
   }, 1800);
 }
 // درون‌یابی بین دو گام منطق (۳۰ بار در ثانیه) برای حرکت روان در ۶۰ فریم
@@ -476,13 +484,14 @@ function frame(now) {
   if (frame.freeze) return;   // برای عکس‌گیری آزمون: دوربین دستی
   const dt = Math.min(0.05, (now - last) / 1000 || 0.016); last = now;
   if (!document.hidden && !Q.has('shot')) perfTick(dt);
+  if (POD.on) { podFrame(dt, now); renderer.render(scene, camera); return; }
   if (STG.on) { stageFrame(dt, now); renderer.render(scene, camera); return; }
   if (sim && started && !paused) {
     const me = sim.players[MEI];
     if (NET) netStep(dt, me);
     else {
       if (!me.bot) { const [x, z] = readInput(); me.ix = x; me.iz = z; }
-      if (HS > 0) HS -= dt; else acc += dt; let n = 0; while (acc >= 1 / 30 && n++ < 4) { snapPrev(); sim.step(1 / 30); acc -= 1 / 30; handleEvents(); if (!started) break; }
+      if (vsTick(dt)) acc = 0; else if (HS > 0) HS -= dt; else acc += dt; let n = 0; while (acc >= 1 / 30 && n++ < 4) { snapPrev(); sim.step(1 / 30); acc -= 1 / 30; handleEvents(); if (!started) break; }
       if (acc > 1 / 30) acc = 1 / 30;
     }
     if (me.pick) { const bar = $('pick').querySelectorAll('.bar i'); bar.forEach(b => b.style.width = (me.pickT / 8 * 100) + '%'); }
@@ -563,9 +572,9 @@ function frame(now) {
     const me = sim.players[MEI]; let gx = 0, gz = 0, gn = 0; for (const id of me.units) { const v = VIEW.get(id); if (v) { gx += v.root.position.x; gz += v.root.position.z; gn++; } }
     { const sp = RULES.speed || 5.4, lv = Math.min(1, Math.hypot(me.lvx || 0, me.lvz || 0) / sp); const lx = (me.lvx || 0), lz = (me.lvz || 0), ln = Math.hypot(lx, lz) || 1; camLead.lerp(tmpV.set(lx / ln * lv, 0, lz / ln * lv), damp(1.8, dt)); }   // نگاه به جلوی مسیر بر پایه‌ی سرعت واقعی (نه دسته)، نرم
     const mx = lerpX(me, AL) + (NET ? PO.x : 0), mz = lerpZ(me, AL) + (NET ? PO.z : 0), tgt = gn && me.alive ? tmpV.set(mx * 0.35 + gx / gn * 0.65, 0, mz * 0.35 + gz / gn * 0.65) : tmpV.set(mx, 0, mz), size = Math.min(1.5, 1 + me.units.length * 0.05);
-    tgt.addScaledVector(camLead, 2.2); camLook.lerp(tgt, damp(5, dt));
+    tgt.addScaledVector(camLead, 2.2); if (CAMSNAP) camLook.copy(tgt); else camLook.lerp(tgt, damp(5, dt));
     const F = world.userData.focus; if (F) { if (gn) F.set(gx / gn, 1.6 + Math.min(1.5, me.units.length * 0.15), gz / gn); else F.set(0, 0, -999); } const por = innerWidth < innerHeight, wantH = (por ? 12 : 11) * size, wantB = (por ? 7.6 : 7.6) * size;
-    camPos.lerp(tmpV.set(camLook.x, wantH, camLook.z + wantB), damp(9, dt)); camera.position.copy(camPos); camera.lookAt(camLook.x, 0.6, camLook.z - 0.4); placeSun(camLook.x, camLook.z - 3);
+    camPos.lerp(tmpV.set(camLook.x, wantH, camLook.z + wantB), CAMSNAP ? 1 : damp(9, dt)); CAMSNAP = false; camera.position.copy(camPos); camera.lookAt(camLook.x, 0.6, camLook.z - 0.4); placeSun(camLook.x, camLook.z - 3);
     if (shakeT > 0) { shakeT -= dt; const k = shakeA * Math.max(0, shakeT) * 3; camera.position.x += (Math.random() - 0.5) * k; camera.position.y += (Math.random() - 0.5) * k; if (shakeT <= 0) shakeA = 0; }
     // برچسب نام رهبرها و قیمت صندوقچه‌ی نزدیک
     sim.players.forEach((p, i) => {
@@ -573,12 +582,14 @@ function frame(now) {
       // بالای کل گروه: وسط افقی گروه، بالاترین سرِ روی صفحه
       let sx = 0, sy = 1e9, ok = false, cn = 0; for (const id of p.units) { const v = VIEW.get(id); if (!v || !v.root.visible) continue; const [hx, hy, o] = toScreen(v.root.position.x, v.h + 0.45 + v.body.position.y - v.by, v.root.position.z); sx += hx; cn++; if (hy < sy) sy = hy; ok = ok || o; }
       if (cn) sx /= cn; else { const q = toScreen(lerpX(p, AL), 2.9, lerpZ(p, AL)); sx = q[0]; sy = q[1]; ok = q[2]; } t.style.display = ok ? 'flex' : 'none'; t.style.left = sx + 'px'; t.style.top = sy + 'px';
-      t.innerHTML = `${p.name}<b>${fa(p.gems)}◆</b>`;
+      const th = `${esc(p.name)}<b>${fa(p.gems)}◆</b>`; if (t._h !== th) { t.innerHTML = th; t._h = th; } TAGXY[i] = [sx, sy, ok && t.style.display !== 'none'];
     });
     let near = null, nd = 64; for (const ch of sim.chests) { if (!ch.on) continue; const dd = (ch.x - me.x) ** 2 + (ch.z - me.z) ** 2; if (dd < nd) { nd = dd; near = ch; } }
     if (near && started) { const cost = sim.chestCost(me), [sx, sy] = toScreen(near.x, 1.9, near.z); chestTag.className = 'ctag' + (me.coins < cost ? ' no' : ''); chestTag.textContent = fa(cost) + ' سکه'; chestTag.style.left = sx + 'px'; chestTag.style.top = sy + 'px'; }
     else chestTag.className = 'ctag hide';
     edgeMarks(me); tutorial(me); bossBar(me, dt);
+    for (let i = EMOS.length - 1; i >= 0; i--) { const b = EMOS[i]; b.t -= dt; const q = TAGXY[b.p]; if (b.t <= 0 || !q) { b.el.remove(); EMOS.splice(i, 1); continue; } b.el.style.display = q[2] ? '' : 'none'; b.el.style.left = q[0] + 'px'; b.el.style.top = (q[1] - 30) + 'px'; b.el.style.opacity = Math.min(1, b.t * 3); }
+    const rs = $('resp'), dead = started && !me.alive && !sim.hunt; rs.classList.toggle('hide', !dead); if (dead) { const n = fa(Math.max(1, Math.ceil(me.respawnT))); if (rs.lastChild.textContent !== n) { rs.lastChild.textContent = n; rs.classList.remove('tick'); void rs.offsetWidth; rs.classList.add('tick'); sfx('click', undefined, undefined, 0.5); } }
   }
   if (bannerT > 0 && (bannerT -= dt) <= 0) $('banner').classList.remove('on');
   if (toastT > 0 && (toastT -= dt) <= 0) $('toast').classList.remove('on');
@@ -598,48 +609,147 @@ const STG = { on: false, v: null, key: null, t: 0, pos: new THREE.Vector3(0, 0, 
   for (const m of [side, top]) { m.receiveShadow = true; m.castShadow = true; }
   ped.add(side, top, r1, r2); ped.position.copy(STG.pos); ped.visible = false; scene.add(ped); STG.ped = ped;
 }
-function stageHero(key) {
-  if (STG.v) { STG.ped.remove(STG.v.root); STG.v = null; }
-  const info = HEROES[key], src = ASSET[info.model]; if (!src) return;
+// یک قهرمان نمایشی (سکو، هم‌گروهی‌ها، سکوی پایان)
+function showModel(key, k = 1) {
+  const info = HEROES[key] || HEROES.rostam, src = ASSET[info.model]; if (!src) return null;
   const root = new THREE.Group(), body = SkeletonUtils.clone(src.scene); if (info.prop) attachProp(body, info.prop);
   body.traverse(o => { if (!o.isMesh) return; o.frustumCulled = false; o.castShadow = true; o.material = unitMat(o.material, info.model + '|stage', '#ffe9a0', false); });
-  const h = info.h * VIS * 1.05; fitModel(body, info.model, h); if (!LOW) addOutline(body, 0.0028, '#1a0e06');
-  root.add(body); root.position.y = 0.37; STG.ped.add(root);
+  const h = info.h * VIS * 1.05 * k; fitModel(body, info.model, h); if (!LOW) addOutline(body, 0.0028, '#1a0e06');
+  root.add(body);
   const mixer = new THREE.AnimationMixer(body), acts = {}; for (const c of src.animations || []) acts[c.name] = mixer.clipAction(c);
-  STG.v = { root, body, mixer, acts, cur: null, h, bs: body.scale.clone(), by: body.position.y, drop: 1 }; STG.key = key;
-  play(STG.v, 'idle'); burst(STG.pos.x, 1.4, STG.pos.z, '#fff0b8', 18, 3); sfx('pick');
+  const v = { root, body, mixer, acts, cur: null, h, bs: body.scale.clone(), by: body.position.y, drop: 1 }; play(v, 'idle'); return v;
 }
-function stageOn() { STG.on = true; STG.ped.visible = true; if (STG.key !== P.sel || !STG.v) stageHero(P.sel); }
-function stageOff() { STG.on = false; STG.ped.visible = false; }
+function dropModel(v) { if (!v) return; v.root.parent?.remove(v.root); v.root.traverse(o => { if (o.isMesh && o.material?.dispose && o.material.userData?.FL) o.material.dispose(); }); }
+// فرود، فشردگی و ایستادن یک قهرمان نمایشی
+function animModel(v, dt, x, z) {
+  v.mixer.update(dt);
+  if (v.drop > 0) { v.drop = Math.max(0, v.drop - dt * 2.4); const k = v.drop; v.body.position.y = v.by + k * k * 3.2; if (k === 0) { dust(x, z + 0.4); dust(x + 0.5, z); v.land = 0.18; } }
+  if (v.land > 0) { v.land -= dt; const k = Math.max(0, v.land) / 0.18; v.body.scale.set(v.bs.x * (1 + 0.15 * k), v.bs.y * (1 - 0.13 * k), v.bs.z * (1 + 0.15 * k)); }
+  if (v.once > 0 && (v.once -= dt) <= 0) play(v, 'idle');
+}
+function stageHero(key) {
+  if (STG.v) { dropModel(STG.v); STG.v = null; }
+  const v = showModel(key); if (!v) return;
+  v.root.position.y = 0.37; STG.ped.add(v.root); STG.v = v; STG.key = key;
+  burst(STG.pos.x, 1.4, STG.pos.z, '#fff0b8', 18, 3); sfx('pick');
+}
+// هم‌گروهی‌ها کنار سکو می‌ایستند (مثل لابی گروهی): نام بالای سر، فرود با گرد و خاک
+const MATE_AT = [[-1.6, -1.1], [1.6, -1.1], [-0.85, -2.7], [0.85, -2.7]];
+STG.mates = [];
+function stageMates(list) {
+  list = list.slice(0, MATE_AT.length);
+  const same = list.length === STG.mates.length && list.every((m, i) => STG.mates[i].n === m.n && STG.mates[i].h === m.h);
+  if (same) { list.forEach((m, i) => STG.mates[i].el.classList.toggle('off', !m.on)); return; }
+  for (const m of STG.mates) { dropModel(m.v); m.el.remove(); }
+  STG.mates = list.map((m, i) => {
+    const v = showModel(m.h, 0.86), [dx, dz] = MATE_AT[i]; if (v) { v.root.position.set(STG.pos.x + dx, 0, STG.pos.z + dz); v.root.rotation.y = -dx * 0.12; v.drop = 1 + i * 0.25; scene.add(v.root); v.root.visible = STG.on; }
+    const el = document.createElement('div'); el.className = 'stag' + (m.on ? '' : ' off'); el.innerHTML = `<b>${esc(m.n)}</b>`; document.body.appendChild(el);
+    return { n: m.n, h: m.h, v, el, x: STG.pos.x + dx, z: STG.pos.z + dz };
+  });
+  if (list.length) sfx('pick');
+}
+function stageOn() { STG.on = true; STG.ped.visible = true; if (STG.key !== P.sel || !STG.v) stageHero(P.sel); for (const m of STG.mates) { if (m.v) m.v.root.visible = true; m.el.style.display = ''; } }
+function stageOff() { STG.on = false; STG.ped.visible = false; for (const m of STG.mates) { if (m.v) m.v.root.visible = false; m.el.style.display = 'none'; } }
 function stageFrame(dt, now) {
   STG.t += dt; const v = STG.v;
-  if (v) {
-    v.mixer.update(dt);
-    if (v.drop > 0) { v.drop = Math.max(0, v.drop - dt * 2.4); const k = v.drop; v.body.position.y = v.by + k * k * 3.2; if (k === 0) { dust(STG.pos.x, STG.pos.z + 0.4); dust(STG.pos.x + 0.5, STG.pos.z); v.land = 0.18; } }
-    if (v.land > 0) { v.land -= dt; const k = Math.max(0, v.land) / 0.18; v.body.scale.set(v.bs.x * (1 + 0.15 * k), v.bs.y * (1 - 0.13 * k), v.bs.z * (1 + 0.15 * k)); }
-    v.root.rotation.y = Math.sin(STG.t * 0.5) * 0.35;
-    if (v.once > 0 && (v.once -= dt) <= 0) play(v, 'idle');
-  }
+  if (v) { animModel(v, dt, STG.pos.x, STG.pos.z); v.root.rotation.y = Math.sin(STG.t * 0.5) * 0.35; }
+  const nm = STG.mates.length;
+  for (const m of STG.mates) if (m.v) { animModel(m.v, dt, m.x, m.z); if (m.v.drop > 1) m.v.body.position.y = 99; }
   const open = !$('heroes').classList.contains('hide') || !$('modes').classList.contains('hide'); STG.sk = (STG.sk || 0) + ((open ? 1 : 0) - (STG.sk || 0)) * damp(6, dt);
-  const k = STG.sk, por = innerWidth < innerHeight, d = (por ? 7.4 : 6.2) + k * 5.5, sw = Math.sin(STG.t * 0.25) * 0.6;   // پنجره‌ی پایین باز: قهرمان بالای صفحه
+  const k = STG.sk, por = innerWidth < innerHeight, d = (por ? 7.4 : 6.2) + k * 5.5 + (nm ? (por ? (nm > 2 ? 3.6 : 2.4) : 1.0) : 0), sw = Math.sin(STG.t * 0.25) * 0.6;   // پنجره‌ی پایین باز: قهرمان بالای صفحه
   camera.position.set(STG.pos.x + sw, (por ? 3.0 : 2.4) + k * 1.6, STG.pos.z + d); camera.lookAt(STG.pos.x, (por ? 1.05 : 1.5) - k * (por ? 3.0 : 1.2), STG.pos.z);
   placeSun(STG.pos.x, STG.pos.z - 2);
   const PX = renderer.domElement.height / (2 * Math.tan(camera.fov * Math.PI / 360)); world.userData.tick?.(now / 1000, PX); updateFX(dt, PX);
   if (world.userData.focus) world.userData.focus.set(0, 0, -999);
+  camera.updateMatrixWorld();
+  for (const m of STG.mates) { if (!m.v) continue; const [sx, sy, ok] = toScreen(m.x, m.v.h + 0.75, m.z); m.el.style.transform = `translate(${sx}px,${sy}px) translate(-50%,-100%)`; m.el.style.visibility = ok && k < 0.5 ? 'visible' : 'hidden'; }
+}
+// ---------- شکلک‌ها: دکمه‌ی گوشه، حباب بالای گروه؛ در چندنفره برای همه پخش می‌شود ----------
+const EMO = ['👋', '😂', '😡', '👍', '😱', '🔥'], EMOS = [], TAGXY = [];
+let emoCd = 0;
+function showEmote(pid, i) {
+  if (!sim || !EMO[i]) return; for (const b of EMOS) if (b.p === pid) b.t = 0;
+  const el = document.createElement('div'); el.className = 'emob'; el.textContent = EMO[i]; tags.appendChild(el); EMOS.push({ p: pid, el, t: 2.4 });
+  if (pid !== MEI && TAGXY[pid]?.[2]) sfx('pick', undefined, undefined, 0.35);
+}
+function myEmote(i) {
+  if (!sim || !started || performance.now() < emoCd) return; emoCd = performance.now() + 1500;
+  showEmote(MEI, i); if (NET) NET.emote(i); $('emoBar').classList.add('hide'); sfx('click');
+}
+// ربات‌ها هم گاهی واکنش نشان می‌دهند (فقط نمایشی)
+function botEmote(pid, set) { const p = sim?.players[pid]; if (!p || !p.bot || p.human || Math.random() > 0.35) return; setTimeout(() => started && showEmote(pid, set[Math.floor(Math.random() * set.length)]), 300 + Math.random() * 700); }
+// ---------- کارت آغاز مسابقه: همه‌ی گروه‌ها با قهرمان آغاز و نام ----------
+let VS_T = 0;
+function showVs(net) {
+  const el = $('vs'), L = sim.players.map((p, i) => `<div class="vc${p.id === MEI ? ' me' : ''}${p.human && p.id !== MEI ? ' fr' : ''}" style="--c:${p.color};animation-delay:${(i * 0.05).toFixed(2)}s"><i style="background-image:url(${heroArt(HEROES[p.start] ? p.start : 'rostam')})"></i><b>${esc(p.name)}</b></div>`).join('');
+  el.innerHTML = `<h2>${sim.hunt ? 'شکار دیو' : net ? 'نبرد آنلاین' : MODES[P.mode]?.fa || 'نبرد'}</h2><div class="vg">${L}</div><p>${sim.hunt ? 'ده موج دیو؛ زنده بمان' : 'گوهر بیشتر = پیروزی'}</p>`;
+  el.classList.remove('hide', 'out'); VS_T = net ? 0 : 2.3; if (!net) sfx('horn', undefined, undefined, 0.5);
+}
+function vsTick(dt) {
+  const el = $('vs'); if (el.classList.contains('hide')) return false;
+  const end = NET ? NET.wait < 1.1 : (VS_T -= dt) <= 0;
+  if (end && !el.classList.contains('out')) { el.classList.add('out'); setTimeout(() => el.classList.add('hide'), 350); }
+  return !el.classList.contains('out');
+}
+// ---------- سکوی پایان: سه گروه برتر روی سکوهای پله‌ای، نفر اول با جشن ----------
+const POD = { on: false, list: [], t: 0, pos: new THREE.Vector3(0, 0, POOL_R + 3.6) };
+{
+  const tT = new THREE.CanvasTexture((() => { const c = document.createElement('canvas'); c.width = 256; c.height = 32; const g = c.getContext('2d'); g.fillStyle = '#1d4c9e'; g.fillRect(0, 0, 256, 32); for (let i = 0; i < 16; i++) { g.fillStyle = i % 2 ? '#2fb7b0' : '#f4ead2'; g.beginPath(); g.moveTo(i * 16 + 8, 6); g.lineTo(i * 16 + 15, 16); g.lineTo(i * 16 + 8, 26); g.lineTo(i * 16 + 1, 16); g.fill(); } return c; })()); tT.wrapS = THREE.RepeatWrapping; tT.repeat.set(2, 1); tT.colorSpace = THREE.SRGBColorSpace;
+  const gold = new THREE.MeshStandardMaterial({ color: '#ffc43a', metalness: 0.9, roughness: 0.3, envMap: ENVT }), topM = new THREE.MeshLambertMaterial({ color: '#f1e6cc' }), sideM = new THREE.MeshLambertMaterial({ map: tT });
+  POD.g = new THREE.Group(); POD.g.visible = false; POD.g.position.copy(POD.pos); scene.add(POD.g); POD.slots = [];
+  for (const [x, z, h] of [[0, -0.2, 0.95], [-1.75, 0.25, 0.62], [1.75, 0.35, 0.4]]) {
+    const b = new THREE.Group(); b.position.set(x, 0, z);
+    const side = new THREE.Mesh(new THREE.CylinderGeometry(0.82, 0.9, h, 40, 1, true), sideM); side.position.y = h / 2;
+    const tp = new THREE.Mesh(new THREE.CylinderGeometry(0.83, 0.83, 0.06, 40), topM); tp.position.y = h;
+    const r = new THREE.Mesh(new THREE.TorusGeometry(0.83, 0.045, 8, 48).rotateX(Math.PI / 2), gold); r.position.y = h + 0.03;
+    for (const m of [side, tp]) { m.castShadow = m.receiveShadow = true; }
+    b.add(side, tp, r); POD.g.add(b); POD.slots.push({ x: POD.pos.x + x, z: POD.pos.z + z, h, b });
+  }
+}
+function podiumOn(top, myPos) {
+  podiumOff(); clearMatch(); stageOff(); POD.on = true; $('banner').classList.remove('on'); bannerT = 0; $('toast').classList.remove('on'); POD.t = 0; POD.g.visible = true; POD.mine = myPos;
+  const solo = top.length === 1;
+  POD.slots.forEach((sl, i) => sl.b.visible = !solo || i === 0);
+  POD.list = top.map((p, i) => {
+    const sl = POD.slots[i], v = showModel(p.key, i === 0 ? 1.08 : 0.95); if (!v) return null;
+    v.root.position.set(sl.x, sl.h, sl.z); v.root.rotation.y = -(sl.x - POD.pos.x) * 0.22; v.drop = 1 + (top.length - 1 - i) * 0.45; scene.add(v.root);
+    if (p.gold) v.body.traverse(o => { if (o.isMesh && o.material.emissive) o.material.emissive.set('#5a3a00'); });
+    const el = document.createElement('div'); el.className = 'stag pod r' + (i + 1) + (p.id === MEI ? ' me' : ''); el.innerHTML = `<i>${fa(i + 1)}</i><b>${esc(p.name)}</b>${solo ? '' : `<span>${fa(p.gems)} گوهر</span>`}`; el.style.visibility = 'hidden'; document.body.appendChild(el);
+    return { v, el, x: sl.x, z: sl.z, y: sl.h, first: i === 0, win: p.win, landed: false };
+  }).filter(Boolean);
+}
+function podiumOff() { if (!POD.on) return; POD.on = false; POD.g.visible = false; for (const m of POD.list) { dropModel(m.v); m.el.remove(); } POD.list = []; }
+const CONF = ['#ffd35a', '#e8503a', '#2fb7b0', '#38d0ff', '#ffffff', '#b46ae8'];
+function podFrame(dt, now) {
+  POD.t += dt; const P0 = POD.pos;
+  for (const m of POD.list) {
+    const v = m.v, was = v.drop; animModel(v, dt, m.x, m.z); if (v.drop > 1) v.body.position.y = 99;
+    if (was > 0 && v.drop === 0) { m.landed = true; sfx(m.first ? 'merge' : 'pick'); if (m.first) { shakeA = 0; burst(m.x, m.y + 1.6, m.z, '#ffd35a', 40, 6); pillar(m.x, m.z); } }
+    if (m.landed && m.first && m.win && !(v.once > 0)) { play(v, 'win', true); v.once = 1.6; }
+    v.root.rotation.y = -(m.x - P0.x) * 0.22 + Math.sin(POD.t * 0.6 + m.x) * 0.15;
+  }
+  if (POD.list[0]?.landed && (POD.ct = (POD.ct || 0) - dt) <= 0 && POD.t < 9) { POD.ct = 0.35; const m = POD.list[0]; burst(m.x + (Math.random() - 0.5) * 3, m.y + 2.8, m.z + (Math.random() - 0.5) * 1.5, CONF[Math.floor(Math.random() * CONF.length)], 14, 3.5); }
+  const por = innerWidth < innerHeight, sw = Math.sin(POD.t * 0.3) * 0.4;
+  camera.position.set(P0.x + sw, por ? 4.4 : 2.8, P0.z + (por ? 12.5 : 7.6)); camera.lookAt(P0.x, por ? -0.55 : 0.9, P0.z);
+  placeSun(P0.x, P0.z - 2);
+  const PX = renderer.domElement.height / (2 * Math.tan(camera.fov * Math.PI / 360)); world.userData.tick?.(now / 1000, PX); updateFX(dt, PX);
+  if (world.userData.focus) world.userData.focus.set(0, 0, -999);
+  camera.updateMatrixWorld();
+  for (const m of POD.list) { const [sx, sy, ok] = toScreen(m.x, m.y + m.v.h * 0.82 + 0.25, m.z); m.el.style.transform = `translate(${sx}px,${sy}px) translate(-50%,-100%)`; m.el.style.visibility = ok && m.landed ? 'visible' : 'hidden'; }
 }
 // ---------- مسابقه‌ی شبکه‌ای: پخش تیک‌های قطعی با کمی ذخیره، جبران عقب‌ماندگی بی‌صدا ----------
 function netStep(dt, me) {
   const [x, z] = readInput(); NET.input(x, z); me._ix = x; me._iz = z;
   if (HS > 0) HS -= dt;   // مکث ضربه فقط نمایشی؛ ساعت مسابقه نمی‌ایستد
-  const cd = $('cd'), w = NET.wait;
-  if (NET.tick === 0) { const t = w > 0.05 ? fa(Math.ceil(w)) : 'نبرد!'; if (cd.textContent !== t) { cd.textContent = t; cd.classList.remove('pop'); void cd.offsetWidth; cd.classList.add('pop'); sfx(w > 0.05 ? 'click' : 'horn'); } cd.classList.remove('hide'); }
+  vsTick(dt); const cd = $('cd'), w = NET.wait;
+  if (NET.tick === 0 && w < 1.1 + 2.95 && $('vs').classList.contains('hide')) { const t = w > 0.05 ? fa(Math.ceil(w)) : 'نبرد!'; if (cd.textContent !== t) { cd.textContent = t; cd.classList.remove('pop'); void cd.offsetWidth; cd.classList.add('pop'); sfx(w > 0.05 ? 'click' : 'horn'); } cd.classList.remove('hide'); }
   else if (!cd.classList.contains('hide') && NET.tick > 25) cd.classList.add('hide');
   $('netw').classList.toggle('hide', NET.err < 3 && !(NET.tick > 0 && NET.tick >= NET.cur && NET.stall > 0.6));
   NET.stall = NET.tick >= NET.cur ? (NET.stall || 0) + dt : 0;
   if (NET.gone && !sim.over) { toast('این مسابقه روی سرور تمام شده است', 2.4); started = false; clearMatch(); showMenu(); return; }
   const avail = NET.cur - NET.tick;
   if (avail > 45) {   // برگشت از پس‌زمینه یا ورود دیرهنگام: یک‌جا جلو برو
-    QUIET = true; let n = 0; while (NET.tick < NET.cur - 3 && n++ < 900 && started) { snapPrev(); NET.apply(sim); sim.step(1 / 30); NET.after(sim); handleEvents(); } QUIET = false; acc = 0; return;
+    QUIET = true; let n = 0; while (NET.tick < NET.cur - 3 && n++ < 900 && started) { snapPrev(); NET.apply(sim); sim.step(1 / 30); NET.after(sim); handleEvents(); } QUIET = false; flushFx(); acc = 0; return;
   }
   acc += dt * (avail > 6 ? 1.25 : avail > 3 ? 1.06 : avail < 1 ? 0.9 : 1);
   let n = 0; while (acc >= 1 / 30 && NET.tick < NET.cur && n++ < 4) { snapPrev(); NET.apply(sim); sim.step(1 / 30); NET.after(sim); acc -= 1 / 30; handleEvents(); if (!started) break; }
@@ -745,7 +855,8 @@ function renderMenu() {
   $('mMode').textContent = MODES[P.mode].fa + ' ▾';
   const pt = inParty() ? SOC.d.party : null, go = $('mGo');
   go.textContent = pt ? (pt.me_lead ? 'نبرد گروهی!' : 'منتظر سرگروه…') : MODES[P.mode].online ? 'نبرد آنلاین!' : 'نبرد!'; go.disabled = !!pt && !pt.me_lead;
-  $('party').innerHTML = pt ? pt.mem.map(m => `<div class="pm${m.on ? '' : ' off'}"><i style="background-image:url(${heroArt(HEROES[m.h] ? m.h : 'rostam')})"></i><span>${m.n === pt.lead ? '👑 ' : ''}${esc(m.n)}</span></div>`).join('') : '';
+  stageMates(pt ? pt.mem.filter(m => m.n !== ID.name).map(m => ({ n: m.n, h: HEROES[m.h] ? m.h : 'rostam', on: m.on })) : []);
+  $('party').innerHTML = pt && pt.mem.length > 5 ? pt.mem.map(m => `<div class="pm${m.on ? '' : ' off'}"><i style="background-image:url(${heroArt(HEROES[m.h] ? m.h : 'rostam')})"></i><span>${m.n === pt.lead ? '👑 ' : ''}${esc(m.n)}</span></div>`).join('') : '';
   const ro = $('roster'); ro.innerHTML = '';
   for (const k of HERO_KEYS) { const d = document.createElement('div'); d.className = 'r' + (k === P.sel ? ' sel' : ''); d.style.backgroundImage = `url(${heroArt(k)})`; d.innerHTML = `<b>${fa(P.heroes[k].lv)}</b>${canUp(k) ? '<span class="up-dot">↑</span>' : ''}`; d.onclick = () => pickHero(k); ro.appendChild(d); }
   const tb = document.querySelector('.tabs [data-t=heroes]'); tb.innerHTML = 'قهرمان‌ها' + (HERO_KEYS.some(canUp) ? ' <span class="up-dot" style="position:static;display:inline-block">↑</span>' : '');
@@ -832,16 +943,20 @@ function renderModes() {
   $('invY').onclick = () => { if (SOC.inv) joinParty(SOC.inv.n); };
   $('invN').onclick = () => { $('invp').classList.add('hide'); if (SOC.inv) api('pdeny', { name: SOC.inv.n }); };
   $('srchX').onclick = () => { sfx('click'); stopSearch(true); };
+  $('emoBar').innerHTML = EMO.map((e, i) => `<button data-i="${i}">${e}</button>`).join('');
+  $('emoBar').onpointerdown = e => { e.stopPropagation(); const b = e.target.closest('button'); if (b) myEmote(+b.dataset.i); };
+  $('emo').onpointerdown = e => { e.stopPropagation(); $('emoBar').classList.toggle('hide'); sfx('click'); };
   $('mMode').onclick = () => openSheet('modes');
   $('mTroC').onclick = () => { sfx('click'); renderRoad(); openSheet('road'); };
   document.querySelectorAll('.tabs button').forEach(b => b.onclick = () => { sfx('click'); if (b.dataset.t === 'heroes') openSheet('heroes'); else if (b.dataset.t === 'set') { renderSets(); openSheet('set'); } else if (b.dataset.t === 'fr') openSheet('fr'); else closeSheets(); });
   applySets();
   document.querySelectorAll('[data-close]').forEach(b => b.onclick = closeSheets);
-  $('again').onclick = () => { if (NEWVER) return applyUpdate(); $('end').classList.add('hide'); clearMatch(); started = false; showMenu(); };
+  $('again').onclick = () => { if (NEWVER) return applyUpdate(); $('end').classList.add('hide'); $('end').classList.remove('pod'); podiumOff(); clearMatch(); started = false; showMenu(); };
   if (Q.has('auto')) newMatch(); else showMenu();
   requestAnimationFrame(frame);
   window.TG = { get sim() { return sim; }, get net() { return NET; }, get soc() { return SOC; }, get MEI() { return MEI; }, get newVer() { return NEWVER; }, VER, scene, camera, VIEW, renderer, P, openSheet, showMenu,
     freeze(v) { frame.freeze = v; },
+    ff(sec) { if (!sim || NET) return; QUIET = true; for (let i = 0; i < sec * 30 && started; i++) { snapPrev(); sim.step(1 / 30); handleEvents(); } QUIET = false; flushFx(); return sim.t; },   // آزمون: جلو بردن سریع مسابقه
     pause(v) { paused = v; if (!v) last = performance.now(); },
     back() { if (!$('pick').classList.contains('hide')) { return false; } if (started) return true; if (!$('srch').classList.contains('hide')) { stopSearch(true); return true; } if (['heroes', 'modes', 'set', 'road', 'fr'].some(x => !$(x).classList.contains('hide'))) { closeSheets(); return true; } if (!$('end').classList.contains('hide')) { $('again').onclick(); return true; } return false; } };
 })();

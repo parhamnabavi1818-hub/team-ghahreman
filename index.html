@@ -1,7 +1,7 @@
 <!doctype html>
 <html lang="fa" dir="rtl" data-models="json">
 <head>
-<meta name="tg-ver" content="668f605-12191402">
+<meta name="tg-ver" content="9c5f00f-12191445">
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover">
 <meta name="theme-color" content="#16233a">
@@ -232,6 +232,37 @@ html,body{height:100%;overflow:hidden;background:#16233a;font-family:Vazirmatn,s
 #apku{position:fixed;left:50%;top:50%;transform:translate(-50%,-50%);z-index:45;width:min(340px,90vw);background:linear-gradient(#fff6e2,#f0dcb0);color:var(--ink);border:4px solid var(--gold2);border-radius:22px;padding:16px;text-align:center;box-shadow:0 0 0 100vmax rgba(0,0,0,.5);animation:apkIn .35s cubic-bezier(.2,1.4,.4,1)}@keyframes apkIn{from{opacity:0;transform:translate(-50%,-40%) scale(.85)}}
 #apku h4{font:900 20px Estedad,Vazirmatn;margin-bottom:6px}#apku p{font:800 15px Vazirmatn;color:#1b7a74}#apku small{display:block;font:600 13px Vazirmatn;color:#6b4a2a;margin:8px 0 12px}
 #apku div{display:flex;gap:10px;justify-content:center}
+.stag{position:fixed;left:0;top:0;z-index:3;pointer-events:none;font:900 14px Estedad,Vazirmatn;color:#fff;background:rgba(20,31,58,.78);border:2px solid var(--gold);border-radius:10px;padding:1px 10px;white-space:nowrap;text-shadow:0 1px 2px #000}
+.stag.off{opacity:.5;border-color:#999}
+#end.pod{justify-content:flex-end;gap:10px;padding-bottom:max(18px,env(safe-area-inset-bottom));background:linear-gradient(rgba(10,16,32,0) 0%,rgba(10,16,32,0) 42%,rgba(10,16,32,.78) 60%,rgba(10,16,32,.92))}
+#end.pod #endT{position:absolute;top:max(14px,env(safe-area-inset-top));left:0;right:0;font-size:42px;animation:podT .6s cubic-bezier(.2,1.5,.4,1)}
+#end.pod #endList{max-height:22vh;overflow:auto}
+@keyframes podT{from{transform:scale(2);opacity:0}}
+.stag.pod{display:flex;flex-direction:column;align-items:center;padding:2px 12px 4px;border-radius:14px;animation:invIn .4s cubic-bezier(.2,1.4,.4,1)}
+.stag.pod i{font:900 22px/1 Estedad,Vazirmatn;font-style:normal;color:var(--ink);background:radial-gradient(circle at 35% 30%,#fff3b0,#ffc43a 45%,#b9790f);border:2px solid #5a3000;border-radius:50%;width:34px;height:34px;line-height:30px;text-align:center;margin-top:-20px}
+.stag.pod.r2 i{background:radial-gradient(circle at 35% 30%,#ffffff,#cfd8e4 45%,#7d8aa0)}.stag.pod.r3 i{background:radial-gradient(circle at 35% 30%,#ffe0c0,#d48a4a 45%,#7a4210)}
+.stag.pod span{font:800 12px Vazirmatn;color:#ffe9a0}
+.stag.pod.me{border-color:#38d0ff;box-shadow:0 0 0 3px rgba(56,208,255,.35)}
+#emo{position:fixed;right:12px;bottom:max(96px,calc(env(safe-area-inset-bottom) + 84px));z-index:9;width:52px;height:52px;border-radius:50%;border:3px solid var(--gold);background:radial-gradient(circle at 40% 35%,#2b4a82,#141f3a);font-size:26px;box-shadow:0 4px 0 rgba(0,0,0,.45);cursor:pointer}
+#emoBar{position:fixed;right:10px;bottom:max(156px,calc(env(safe-area-inset-bottom) + 144px));z-index:9;display:grid;grid-template-columns:repeat(3,52px);gap:6px;background:rgba(20,31,58,.88);border:2px solid var(--gold);border-radius:18px;padding:8px;animation:invIn .25s}
+#emoBar button{width:52px;height:52px;border-radius:14px;border:none;background:#fff6e2;font-size:28px;cursor:pointer;box-shadow:0 3px 0 #b08a48}
+.emob{position:absolute;transform:translate(-50%,-100%);font-size:34px;background:#fff;border-radius:18px;padding:2px 8px;box-shadow:0 4px 10px rgba(0,0,0,.35);animation:emoIn .35s cubic-bezier(.2,1.6,.4,1);pointer-events:none}
+.emob::after{content:"";position:absolute;left:50%;bottom:-8px;margin-left:-7px;border:7px solid transparent;border-top-color:#fff;border-bottom:0}
+@keyframes emoIn{from{transform:translate(-50%,-60%) scale(.3)}}
+#resp{position:fixed;left:50%;top:40%;transform:translate(-50%,-50%);z-index:8;text-align:center;pointer-events:none;color:#fff;text-shadow:0 3px 0 #000,0 0 20px rgba(0,0,0,.6)}
+#resp small{display:block;font:900 18px Estedad,Vazirmatn}#resp b{display:block;font:900 84px/1 Estedad,Vazirmatn;color:var(--gold)}
+#resp.tick b{animation:cdPop .9s ease-out}
+#vs{position:fixed;inset:0;z-index:19;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:14px;background:radial-gradient(circle at 50% 40%,rgba(43,74,130,.94),rgba(10,16,32,.97));color:#fff;transition:opacity .35s,transform .35s;padding:16px}
+#vs.out{opacity:0;transform:scale(1.08);pointer-events:none}
+#vs h2{font:900 34px Estedad,Vazirmatn;background:linear-gradient(#fff6cf,#ffd35a 50%,#c98a1c);-webkit-background-clip:text;background-clip:text;color:transparent;filter:drop-shadow(0 3px 0 #3a1c08)}
+#vs p{font:800 15px Vazirmatn;color:#b9c4dd}
+#vs .vg{display:grid;grid-template-columns:repeat(5,minmax(0,64px));gap:12px 10px;justify-content:center}
+#vs .vc{display:flex;flex-direction:column;align-items:center;gap:3px;animation:vcIn .45s cubic-bezier(.2,1.5,.4,1) backwards}
+#vs .vc i{width:58px;height:58px;border-radius:50%;background:#efe2c4 center 18%/cover no-repeat;border:4px solid var(--c);box-shadow:0 4px 0 rgba(0,0,0,.4)}
+#vs .vc b{font:800 11px Vazirmatn;max-width:64px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+#vs .vc.me i{box-shadow:0 0 0 4px var(--gold),0 4px 0 rgba(0,0,0,.4)}#vs .vc.me b{color:var(--gold)}
+#vs .vc.fr b{color:#7fe3ff}
+@keyframes vcIn{from{transform:translateY(30px) scale(.4);opacity:0}}
 </style>
 <script type="importmap">{"imports":{"three":"./lib/three.module.min.js","three/addons/":"./lib/addons/"}}</script>
 </head>
@@ -263,7 +294,8 @@ html,body{height:100%;overflow:hidden;background:#16233a;font-family:Vazirmatn,s
 <div id="invp" class="hide"><span id="invT"></span><button class="btn sm" id="invY">بپیوند</button><button class="sm2" id="invN">نه</button></div>
 <div id="srch" class="hide"><div class="sp"></div><b>در جست‌وجوی هم‌بازی…</b><span id="srchT">۰:۰۰</span><small>با بازیکن‌های واقعی؛ جای خالی را ربات پر می‌کند</small><button class="sm2" id="srchX">لغو</button></div>
 <div id="apku" class="hide"><h4>نسخه‌ی تازه‌ی بازی آماده است</h4><p id="apkT"></p><small>بعد از دریافت، فایل را باز کن و «نصب» را بزن؛ قهرمان‌ها و جام‌هایت سر جایشان می‌مانند.</small><div><button class="btn sm" id="apkY">دریافت</button><button class="sm2" id="apkN">بعداً</button></div></div>
-<div id="cd" class="hide"></div><div id="netw" class="hide">اتصال ضعیف است…</div>
+<div id="cd" class="hide"></div><div id="vs" class="hide"></div>
+<button id="emo" class="hide">😀</button><div id="emoBar" class="hide"></div><div id="resp" class="hide"><small>بازگشت به میدان</small><b>۳</b></div><div id="netw" class="hide">اتصال ضعیف است…</div>
 <div id="set" class="sheet hide"><button class="x" data-close>✕</button><h3>تنظیمات</h3><div id="slist"></div></div>
 <div id="modes" class="sheet hide"><button class="x" data-close>✕</button><h3>حالت بازی</h3><div id="mlist"></div></div>
 <div id="end" class="screen hide"><h1 id="endT">پایان</h1><div id="endBox"><div class="rew" id="endRew"></div><div class="rew" id="endCards"></div><div id="endList"></div></div><button class="btn" id="again">ادامه</button></div>

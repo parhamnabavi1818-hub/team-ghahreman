@@ -289,7 +289,7 @@ export class Match {
       if (!p.units.length && p.alive) {
         p.alive = false; p.respawnT = R.respawnSec; p.pick = null; p.lost = (p.lastKeys || []).slice(0, Math.max(1, Math.floor((p.lastKeys || []).length / 2)));
         const lose = Math.floor(p.gems * R.dropOnWipe); p.gems -= lose; if (lose) this.dropAt('gem', v.x, v.z, lose);
-        this.ev.push({ type: 'wipe', p: p.id, lose });
+        this.ev.push({ type: 'wipe', p: p.id, lose, by: killer ? killer.id : -1 });
         if (this.hunt) this.finish();
       }
     }
