@@ -24,11 +24,13 @@ const canvas = $('gl');
 const renderer = new THREE.WebGLRenderer({ canvas, antialias: !LOW, powerPreference: 'high-performance', preserveDrawingBuffer: Q.has('shot') });
 const PR_MAX = Math.min(devicePixelRatio || 1, LOW ? 1.25 : 1.75); let PR = PR_MAX; renderer.setPixelRatio(PR);
 // وضوح پویا: اگر گوشی به ۶۰ فریم نرسد، وضوح پله‌پله پایین می‌آید (و وقتی جا داشت برمی‌گردد) تا حرکت روان بماند
-const PERF = { t: 0, n: 0, sum: 0, up: 0 };
+const PERF = { t: 0, n: 0, sum: 0, up: 0, slow: 0, lite: 0, f: 0 };
 function perfTick(dt) {
   PERF.sum += dt; PERF.n++; if ((PERF.t += dt) < 1.5) return;
   const ft = PERF.sum / PERF.n; PERF.t = PERF.sum = PERF.n = 0;
   if (ft > 1 / 50 && PR > 0.85) { PR = Math.max(0.85, PR - 0.2); PERF.up = 0; renderer.setPixelRatio(PR); resize(); }
+  else if (ft > 1 / 45 && PR <= 0.85 && !PERF.lite && ++PERF.slow >= 2) { PERF.lite = 1; world.userData.lite?.(); renderer.shadowMap.autoUpdate = false; }   // پله‌ی دوم: جزئیات ریز کم، سایه یک فریم در میان
+  else if (ft <= 1 / 45) PERF.slow = 0;
   else if (ft < 1 / 58 && PR < PR_MAX && ++PERF.up >= 4) { PR = Math.min(PR_MAX, PR + 0.1); PERF.up = 0; renderer.setPixelRatio(PR); resize(); }
   if (Q.has('fps')) $('timer').title = (1 / ft).toFixed(0) + 'fps pr ' + PR.toFixed(2);
 }
@@ -352,8 +354,11 @@ canvas.addEventListener('pointerdown', e => { input.joy = { id: e.pointerId, x: 
 addEventListener('pointermove', e => {
   const j = input.joy; if (!j || e.pointerId !== j.id) return;
   let dx = e.clientX - j.x, dy = e.clientY - j.y; const l = Math.hypot(dx, dy), m = 46;
-  if (l > m) { dx = dx / l * m; dy = dy / l * m; } knob.style.transform = `translate(${dx}px,${dy}px)`;
-  const ll = Math.hypot(dx, dy); if (ll < 6) { input.x = input.z = 0; return; } const k = Math.min(1, ll / 30) / ll; input.x = dx * k; input.z = dy * k;
+  // دسته‌ی شناور: اگر انگشت از لبه بیرون رفت، پایه دنبالش می‌آید تا برگشتن جهت فوری باشد
+  if (l > m) { j.x = e.clientX - dx / l * m; j.y = e.clientY - dy / l * m; dx = dx / l * m; dy = dy / l * m; joy.style.left = j.x + 'px'; joy.style.top = j.y + 'px'; }
+  knob.style.transform = `translate(${dx}px,${dy}px)`;
+  // منطقه‌ی مرده‌ی نرم: بدون پرش از صفر به سرعت
+  const ll = Math.hypot(dx, dy); if (ll < 5) { input.x = input.z = 0; return; } const k = Math.min(1, (ll - 5) / 24) / ll; input.x = dx * k; input.z = dy * k;
 });
 const endJoy = e => { if (input.joy && e.pointerId === input.joy.id) { input.joy = null; input.x = input.z = 0; joy.classList.add('hide'); } };
 addEventListener('pointerup', endJoy); addEventListener('pointercancel', endJoy);
@@ -533,7 +538,7 @@ function frame(now) {
     const PX = renderer.domElement.height / (2 * Math.tan(camera.fov * Math.PI / 360)); world.userData.tick?.(now / 1000, PX); updateFX(dt, PX);
     // دوربین دنبال رهبر گروه
     const me = sim.players[0]; let gx = 0, gz = 0, gn = 0; for (const id of me.units) { const v = VIEW.get(id); if (v) { gx += v.root.position.x; gz += v.root.position.z; gn++; } }
-    camLead.lerp(tmpV.set(me.ix || 0, 0, me.iz || 0), damp(2.2, dt));   // نگاه به جلوی مسیر، نرم
+    { const sp = RULES.speed || 5.4, lv = Math.min(1, Math.hypot(me.lvx || 0, me.lvz || 0) / sp); const lx = (me.lvx || 0), lz = (me.lvz || 0), ln = Math.hypot(lx, lz) || 1; camLead.lerp(tmpV.set(lx / ln * lv, 0, lz / ln * lv), damp(1.8, dt)); }   // نگاه به جلوی مسیر بر پایه‌ی سرعت واقعی (نه دسته)، نرم
     const mx = lerpX(me, AL), mz = lerpZ(me, AL), tgt = gn && me.alive ? tmpV.set(mx * 0.35 + gx / gn * 0.65, 0, mz * 0.35 + gz / gn * 0.65) : tmpV.set(mx, 0, mz), size = Math.min(1.5, 1 + me.units.length * 0.05);
     tgt.addScaledVector(camLead, 2.2); camLook.lerp(tgt, damp(5, dt));
     const F = world.userData.focus; if (F) { if (gn) F.set(gx / gn, 1.6 + Math.min(1.5, me.units.length * 0.15), gz / gn); else F.set(0, 0, -999); } const por = innerWidth < innerHeight, wantH = (por ? 12 : 11) * size, wantB = (por ? 7.6 : 7.6) * size;
@@ -554,6 +559,7 @@ function frame(now) {
   }
   if (bannerT > 0 && (bannerT -= dt) <= 0) $('banner').classList.remove('on');
   if (toastT > 0 && (toastT -= dt) <= 0) $('toast').classList.remove('on');
+  if (PERF.lite) renderer.shadowMap.needsUpdate = (PERF.f ^= 1) === 1;
   renderer.render(scene, camera);
 }
 

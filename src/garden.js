@@ -411,10 +411,12 @@ export function buildGarden(world, LOW) {
     const NB = 26, bf = new THREE.InstancedMesh(wing, new THREE.MeshBasicMaterial({ side: THREE.DoubleSide }), NB), pal = ['#ff9a2a', '#ffffff', '#6ec8ff', '#ffd23a', '#ff6fae'], B = [];
     for (let i = 0; i < NB; i++) { const a = rnd() * TAU, r = 8 + rnd() * (Rr - 12); B.push({ x: Math.cos(a) * r, z: Math.sin(a) * r, ph: rnd() * 10, sp: 0.4 + rnd() * 0.4, R: 1.5 + rnd() * 2.5 }); bf.setColorAt(i, C.set(pal[i % pal.length])); }
     const M4 = new THREE.Matrix4(), Q = new THREE.Quaternion(), V = new THREE.Vector3(), Sx = new THREE.Vector3(), E = new THREE.Euler();
-    bf.frustumCulled = false; world.add(bf);
+    bf.frustumCulled = false; bf.userData.lite = 1; world.add(bf);
     tick.push(t => { for (let i = 0; i < NB; i++) { const b = B[i], u = t * b.sp + b.ph, x = b.x + Math.sin(u) * b.R, z = b.z + Math.sin(u * 1.7) * b.R * 0.6, y = 0.7 + Math.sin(u * 3.1) * 0.25 + 0.3; const dx = Math.cos(u) * b.R, dz = Math.cos(u * 1.7) * 1.7 * b.R * 0.6; E.set(0, Math.atan2(dx, dz), 0); Q.setFromEuler(E); const f = Math.abs(Math.sin(t * 16 + b.ph)); Sx.set(0.25 + f * 0.9, 1, 1); M4.compose(V.set(x, y, z), Q, Sx); bf.setMatrixAt(i, M4); } bf.instanceMatrix.needsUpdate = true; });
   }
 
   world.userData.tick = (t, px) => { for (const f of tick) f(t, px); };
+  // پله‌ی سبک برای گوشی‌های کند: نیمی از چمن و گل‌های ریز، بدون پروانه
+  world.userData.lite = () => { tm.count = tm.count >> 1; dz.count = dz.count >> 1; world.traverse(o => { if (o.userData.lite === 1) o.visible = false; }); };
 }
 export { rbox, paint, solid, smooth, fbm };
