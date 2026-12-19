@@ -24,6 +24,25 @@ html,body{height:100%;overflow:hidden;background:#16233a;font-family:Vazirmatn,s
 .tag{position:absolute;transform:translate(-50%,-100%);font:800 13px Vazirmatn;white-space:nowrap;text-shadow:0 1px 2px #000,0 0 4px #000;display:flex;gap:4px;align-items:center;will-change:left,top}
 .tag b{font:900 12px Vazirmatn;background:rgba(20,12,4,.72);border-radius:9px;padding:0 6px;color:var(--gold)}
 .ctag{position:absolute;transform:translate(-50%,-100%);font:900 14px Vazirmatn;background:linear-gradient(#ffe9a0,#e9a72a);color:var(--ink);border-radius:10px;padding:1px 8px;box-shadow:0 2px 0 #7a4a10;white-space:nowrap}
+.ei{position:absolute;left:0;top:0;width:46px;height:46px;margin:-23px 0 0 -23px;opacity:0;transition:opacity .25s;--c:#ffd35a;will-change:transform}
+.ei .rot{position:absolute;inset:0}
+.ei .rot::after{content:"";position:absolute;right:-13px;top:50%;margin-top:-9px;border:9px solid transparent;border-right:0;border-left:13px solid var(--c);filter:drop-shadow(0 2px 0 rgba(0,0,0,.35))}
+.ei .ic{position:absolute;inset:2px;border-radius:50%;background:#efe2c4 center 18%/cover no-repeat;border:3px solid var(--c);box-shadow:0 3px 0 rgba(0,0,0,.4),0 0 0 1px rgba(0,0,0,.25)}
+.ei.chest .ic{background-color:#24365f;background-size:78%;background-position:center 60%}
+.ei.hot .ic{animation:eiP .5s ease-in-out infinite alternate}
+.ei.boss{width:60px;height:60px;margin:-30px 0 0 -30px}.ei.boss .ic{background-color:#4a5d82}
+.ei:not(.chest) .ic[style*="svg"]{background-color:#8a1020;background-size:80%;background-position:center}
+
+.ei b{position:absolute;top:-6px;left:-6px;min-width:20px;height:20px;padding:0 4px;border-radius:10px;background:#fff;color:#8a1020;font:900 12px/18px Estedad,Vazirmatn;text-align:center;border:2px solid #8a1020}.ei b:empty{display:none}
+#tip{position:fixed;left:0;right:0;bottom:16%;z-index:5;display:flex;flex-direction:column;align-items:center;gap:14px;pointer-events:none;animation:tipIn .4s ease-out}
+#tip p{font:900 17px Estedad,Vazirmatn;color:#fff;text-shadow:0 2px 0 #0b1a3e,0 0 10px rgba(0,0,0,.6);background:rgba(18,26,48,.62);border:2px solid rgba(255,211,90,.5);border-radius:16px;padding:6px 16px;max-width:86%;text-align:center}
+#tip .hand{width:150px;height:56px;position:relative}
+#tip .hand::before{content:"";position:absolute;left:20px;right:20px;top:26px;height:4px;border-radius:2px;background:linear-gradient(90deg,transparent,rgba(255,255,255,.7),transparent)}
+#tip .hand::after{content:"";position:absolute;left:50%;top:50%;width:44px;height:44px;margin:-22px;border-radius:50%;background:radial-gradient(circle,#fff 45%,rgba(255,255,255,.35) 47%,rgba(255,255,255,0) 70%);box-shadow:0 0 0 3px rgba(255,211,90,.8);animation:swipe 1.6s ease-in-out infinite}
+#tip.s1 .hand{display:none}
+@keyframes swipe{0%,100%{transform:translateX(-52px) scale(.9)}50%{transform:translateX(52px) scale(1.05)}}
+@keyframes tipIn{from{opacity:0;transform:translateY(20px)}}
+@keyframes eiP{to{transform:scale(1.14)}}
 .ctag.no{background:linear-gradient(#ddd,#999);box-shadow:0 2px 0 #555}
 .dmg{position:absolute;transform:translate(-50%,-50%);font:900 15px Estedad,Vazirmatn;color:#fff;text-shadow:0 2px 0 #5a0d0d,0 0 3px #000;animation:up .8s ease-out forwards}
 .dmg.heal{color:#9dffa8;text-shadow:0 2px 0 #0d4a18}
@@ -139,6 +158,7 @@ html,body{height:100%;overflow:hidden;background:#16233a;font-family:Vazirmatn,s
 <div id="top" class="hide"><div id="timer">۴:۰۰</div></div>
 <div id="res" class="hide"><div class="res"><i class="gem"></i><span id="gems">۰</span></div><div class="res"><i class="coin"></i><span id="coins">۰</span></div></div>
 <div id="board" class="hide"></div>
+<div id="tip" class="hide"><div class="hand"></div><p></p></div>
 <div id="banner"><h2 id="bT"></h2><p id="bD"></p></div>
 <div id="toast"></div>
 <div id="joy" class="hide"><i></i></div>

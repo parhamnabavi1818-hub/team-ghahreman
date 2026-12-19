@@ -165,7 +165,7 @@ function makeChest(ch) {
   const shadow = new THREE.Mesh(blobG, new THREE.MeshBasicMaterial({ color: '#1a2a10', transparent: true, opacity: 0.32, depthWrite: false })); shadow.rotation.x = -Math.PI / 2; shadow.position.y = 0.05; shadow.scale.set(1.5, 1.1, 1);
   const glow = new THREE.Mesh(new THREE.PlaneGeometry(3.4, 3.4).rotateX(-Math.PI / 2), new THREE.MeshBasicMaterial({ map: CHEST.glowT, transparent: true, depthWrite: false, opacity: 0.7 })); glow.position.y = 0.06;
   g.add(glow, shadow, sp); g.position.set(ch.x, 0, ch.z);
-  scene.add(g); CH[ch.id] = { g, sp, W, asp: CH_ASPECT[k], glow, shadow, openT: -1, popT: -1, spT: Math.random(), ph: Math.random() * 6 };
+  scene.add(g); CH[ch.id] = { k, g, sp, W, asp: CH_ASPECT[k], glow, shadow, openT: -1, popT: -1, spT: Math.random(), ph: Math.random() * 6 };
 }
 const ease3 = t => t * t * t;
 const easeBack = t => { const c = 1.9; return 1 + (c + 1) * (t - 1) ** 3 + c * (t - 1) ** 2; };
@@ -189,6 +189,54 @@ fogWall.position.y = 2.5; fogWall.visible = false; scene.add(fogWall);
 const tags = $('tags'), tagEls = [], chestTag = document.createElement('div');
 chestTag.className = 'ctag hide'; tags.appendChild(chestTag);
 const v3 = new THREE.Vector3();
+// ---------- نشانگر لبه‌ی صفحه: صندوقچه‌ها، تیم‌های رقیب و دیوهای بیرون از دید ----------
+const EDGE = [], EDGE_N = 4, DIV_IC = "url(\"data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Cpath d='M6 4c1 6 3 9 6 10M26 4c-1 6-3 9-6 10' stroke='%23fff3d6' stroke-width='3.2' fill='none' stroke-linecap='round'/%3E%3Cellipse cx='16' cy='19' rx='9' ry='8' fill='%23fff3d6'/%3E%3Cpath d='M11 18l3 1.5M21 18l-3 1.5' stroke='%238a1020' stroke-width='2.2' stroke-linecap='round'/%3E%3Cpath d='M12 23.5q4 2.5 8 0' stroke='%238a1020' stroke-width='2' fill='none'/%3E%3C/svg%3E\")";
+function edgeEl(i) {
+  if (EDGE[i]) return EDGE[i];
+  const d = document.createElement('div'); d.className = 'ei'; d.innerHTML = '<i class="rot"></i><span class="ic"></span><b></b>'; tags.appendChild(d);
+  return (EDGE[i] = { d, rot: d.children[0], ic: d.children[1], nb: d.children[2], key: '', x: 0, y: 0, a: 0, on: false });
+}
+function edgeMarks(me) {
+  const L = [];
+  if (started && me.alive) {
+    for (const ch of sim.chests) { if (!ch.on) continue; const d = Math.hypot(ch.x - me.x, ch.z - me.z); if (d < 40) L.push({ x: ch.x, z: ch.z, y: 0.8, d, pri: d, key: 'c' + ch.id, cls: 'chest', bg: `url(art/chests/${CH[ch.id]?.k || 'choobi'}.webp)`, col: '#ffd35a' }); }
+    sim.players.forEach((p, i) => { if (i === 0 || !p.alive || !p.units.length) return; const d = Math.hypot(p.x - me.x, p.z - me.z); if (d > 30) return; const lead = sim.units.get(p.units[0]); L.push({ x: p.x, z: p.z, y: 1.2, d, pri: d - 10, key: 'p' + i, cls: d < 13 ? 'hot' : '', bg: lead ? `url(art/${HEROES[lead.key].art})` : 'none', col: p.color }); });
+    let fn = 0; const fs = []; for (const u of sim.units.values()) { if (u.kind !== 'foe' || !(u.aggro || FOES[u.key].boss)) continue; const d = Math.hypot(u.x - me.x, u.z - me.z); if (d < 42) fs.push([d, u]); }
+    fs.sort((a, b) => a[0] - b[0]);
+    const G = []; for (const [d, u] of fs) { const boss = FOES[u.key].boss, g = !boss && G.find(g => !g.boss && Math.hypot(g.x - u.x, g.z - u.z) < 6); if (g) { g.n++; continue; } if (!boss && fn >= 2) continue; if (!boss) fn++; G.push({ x: u.x, z: u.z, boss, n: 1 }); L.push({ x: u.x, z: u.z, y: 1, d, pri: boss ? -99 : d - 12, g: G[G.length - 1], key: 'f' + u.id, cls: (boss ? 'boss ' : '') + (d < 12 ? 'hot' : ''), bg: DIV_IC, col: boss ? '#e8f4ff' : '#e0303f' }); }
+  }
+  const W = innerWidth, H = innerHeight, x0 = 36, x1 = W - 36, y0 = sim.hunt ? 108 : 136, y1 = H - 46, cx = W / 2, cy = H / 2;
+  const vis = [];
+  for (const c of L) { const [sx, sy] = toScreen(c.x, c.y, c.z); if (sx > 8 && sx < W - 8 && sy > 70 && sy < H - 8) continue; c.sx = sx; c.sy = sy; vis.push(c); }
+  vis.sort((a, b) => a.pri - b.pri); let nc = 0; const vs = vis.filter(c => c.cls !== 'chest' || ++nc <= 2); vis.length = 0; vis.push(...vs); vis.length = Math.min(vis.length, EDGE_N);
+  for (const c of vis) { const dx = c.sx - cx, dy = c.sy - cy, t = Math.min(dx > 0 ? (x1 - cx) / dx : dx < 0 ? (x0 - cx) / dx : 1e9, dy > 0 ? (y1 - cy) / dy : dy < 0 ? (y0 - cy) / dy : 1e9); c.tx = cx + dx * t; c.ty = cy + dy * t; c.a = Math.atan2(dy, dx); }
+  // جدا کردن نشانگرهای روی هم
+  for (let it = 0; it < 4; it++) for (let i = 0; i < vis.length; i++) for (let j = i + 1; j < vis.length; j++) {
+    const A = vis[i], B = vis[j]; let dx = B.tx - A.tx, dy = B.ty - A.ty, d = Math.hypot(dx, dy); if (d >= 54) continue; if (d < 1) { dx = 0; dy = 1; d = 1; }
+    const k = (54 - d) / 2 / d; A.tx -= dx * k; A.ty -= dy * k; B.tx += dx * k; B.ty += dy * k;
+    for (const C of [A, B]) { C.tx = Math.max(x0, Math.min(x1, C.tx)); C.ty = Math.max(y0, Math.min(y1, C.ty)); }
+  }
+  for (let i = 0; i < EDGE_N; i++) {
+    const c = vis[i]; if (!c) { if (EDGE[i] && EDGE[i].on) { EDGE[i].on = false; EDGE[i].d.style.opacity = 0; } continue; }
+    const e = edgeEl(i), tx = c.tx, ty = c.ty, a = c.a;
+    if (e.key !== c.key) { e.key = c.key; e.x = tx; e.y = ty; e.a = a; e.ic.style.backgroundImage = c.bg; e.d.style.setProperty('--c', c.col); }
+    else { e.x += (tx - e.x) * 0.35; e.y += (ty - e.y) * 0.35; let da = a - e.a; da = Math.atan2(Math.sin(da), Math.cos(da)); e.a += da * 0.35; }
+    e.nb.textContent = c.g && c.g.n > 1 ? fa(c.g.n) : ''; e.d.className = 'ei ' + c.cls; e.on = true; e.d.style.opacity = 1;
+    e.d.style.transform = `translate(${e.x.toFixed(1)}px,${e.y.toFixed(1)}px)`; e.rot.style.transform = `rotate(${e.a.toFixed(3)}rad)`;
+  }
+}
+// ---------- آموزش بار اول: کشیدن انگشت، سپس رفتن سمت صندوقچه ----------
+let TUT = null;
+function tutorial(me) {
+  const el = $('tip');
+  if (P.tut || !started || Q.has('auto') || !me.alive) { if (TUT !== null && !el.classList.contains('hide')) el.classList.add('hide'); return; }
+  if (!TUT) TUT = { s: 0, x: me.x, z: me.z, t: 0 };
+  TUT.t += 1 / 60;
+  if (TUT.s === 0 && Math.hypot(me.x - TUT.x, me.z - TUT.z) > 4) { TUT.s = 1; sfx('click'); }
+  if (TUT.s === 1 && me.opened > 0) { P.tut = 1; save(); el.classList.add('hide'); return; }
+  el.className = TUT.s === 0 ? 's0' : 's1';
+  el.lastChild.textContent = TUT.s === 0 ? 'انگشتت را روی صفحه بکش تا تیمت راه برود' : 'برو کنار صندوقچه؛ با سکه باز می‌شود و قهرمان تازه می‌دهد';
+}
 function toScreen(x, y, z) { v3.set(x, y, z).project(camera); return [(v3.x + 1) / 2 * innerWidth, (1 - v3.y) / 2 * innerHeight, v3.z < 1]; }
 function floatText(x, y, z, txt, cls) { if (tags.childElementCount > 60) return; const [sx, sy, ok] = toScreen(x, y, z); if (!ok) return; const d = document.createElement('div'); d.className = 'dmg ' + (cls || ''); d.textContent = txt; d.style.left = sx + 'px'; d.style.top = sy + 'px'; tags.appendChild(d); setTimeout(() => d.remove(), 800); }
 let bannerT = 0, toastT = 0;
@@ -247,6 +295,7 @@ function readInput() {
 let paused = false, sim = null, acc = 0, last = 0, camPos = new THREE.Vector3(0, 30, 30), camLook = new THREE.Vector3(), camLead = new THREE.Vector3(), started = false, startKey = 'rostam';
 if (Q.has('hero') && HEROES[Q.get('hero')]) startKey = Q.get('hero');   // آزمون: ?hero=zal&auto
 function clearMatch() {
+  TUT = null; $('tip').classList.add('hide');
   for (const v of VIEW.values()) scene.remove(v.root); VIEW.clear(); for (const v of DEAD) scene.remove(v.root); DEAD.length = 0; for (const p of PK.values()) scene.remove(p.g); PK.clear(); for (const c of CH) c && scene.remove(c.g); CH.length = 0; for (const f of FLY) scene.remove(f.m); FLY.length = 0;
   for (const f of FX) scene.remove(f.m); FX.length = 0; tags.querySelectorAll('.tag').forEach(t => t.remove()); tagEls.length = 0; chestTag.className = 'ctag hide';
   fogMesh.visible = fogWall.visible = false; ['top', 'res', 'board'].forEach(i => $(i).classList.add('hide')); sim = null;
@@ -416,6 +465,7 @@ function frame(now) {
     let near = null, nd = 64; for (const ch of sim.chests) { if (!ch.on) continue; const dd = (ch.x - me.x) ** 2 + (ch.z - me.z) ** 2; if (dd < nd) { nd = dd; near = ch; } }
     if (near && started) { const cost = sim.chestCost(me), [sx, sy] = toScreen(near.x, 1.9, near.z); chestTag.className = 'ctag' + (me.coins < cost ? ' no' : ''); chestTag.textContent = fa(cost) + ' سکه'; chestTag.style.left = sx + 'px'; chestTag.style.top = sy + 'px'; }
     else chestTag.className = 'ctag hide';
+    edgeMarks(me); tutorial(me);
   }
   if (bannerT > 0 && (bannerT -= dt) <= 0) $('banner').classList.remove('on');
   if (toastT > 0 && (toastT -= dt) <= 0) $('toast').classList.remove('on');
