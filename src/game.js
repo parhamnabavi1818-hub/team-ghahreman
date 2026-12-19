@@ -219,7 +219,7 @@ const easeBack = t => { const c = 1.9; return 1 + (c + 1) * (t - 1) ** 3 + c * (
 // ---------- جلوه‌ها ----------
 const FX = [];
 // پس از جلو رفتن یک‌جا (برگشت از پس‌زمینه): جلوه‌های گذرای انباشته را تمام کن تا صفحه پر از نور و عدد نشود
-function flushFx() {
+function flushFx() { if (sim) rankBoard();
   for (let i = FX.length - 1; i >= 0; i--) { const f = FX[i]; if (f.keep) continue; try { f.up(1); } catch (e) { } scene.remove(f.m); FX.splice(i, 1); }
   tags.querySelectorAll('.dmg').forEach(d => d.remove()); CAMSNAP = true;
 }
@@ -349,7 +349,7 @@ function floatText(x, y, z, txt, cls) { if (tags.childElementCount > 60) return;
 let bannerT = 0, toastT = 0;
 // شمارنده‌ی بالای صفحه با رسیدن سکه/گوهر می‌پرد
 function bump(id) { const el = $(id)?.parentElement; if (!el) return; el.classList.remove('bump'); void el.offsetWidth; el.classList.add('bump'); }
-function banner(t, d, sec = 2.6) { $('bT').textContent = t; $('bD').textContent = d || ''; $('banner').classList.add('on'); bannerT = sec; }
+function banner(t, d, sec = 2.6) { if (QUIET) return; $('bT').textContent = t; $('bD').textContent = d || ''; $('banner').classList.add('on'); bannerT = sec; }
 function toast(t, sec = 1.4) { $('toast').textContent = t; $('toast').classList.add('on'); toastT = sec; }
 // کارت انتخاب قهرمان: رنگ نقش، سطح، سه خانه‌ی «زرین شدن»، نام توان ویژه؛ کارت انتخاب‌شده بالا می‌پرد
 const ROLEC = { rostam: '#c2452f', arash: '#3f9a3a', gordafarid: '#8c4ad0', kaveh: '#e07a1f', zal: '#2aa8a0', jamshid: '#d9a21a' };

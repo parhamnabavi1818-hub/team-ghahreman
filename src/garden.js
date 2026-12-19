@@ -13,6 +13,8 @@ export const THEMES = {
     sky: '#9fd6f2', fog: '#a9dcf2', hemi: '#e4f2ff', hemiG: '#5f8f3a', sun: '#ffeccc' },
   kavir: { fa: 'کاروانسرای کویر', ground: ['#e9bf7c', '#f6dfa8', '#cf9d5c'], edge: '#c08f55', out: '#e2b070', tall: 'palm', blade: ['#9c8a45', '#e8d98e'], tufts: 0.3, daisy: ['#b9a588', '#dccbaa', '#8f7d63'], flowers: 0.22, fly: false,
     sky: '#b9def0', fog: '#efd6a6', hemi: '#fff1dc', hemiG: '#b8875a', sun: '#ffe0aa' },
+  barf: { fa: 'دامنه‌ی دماوند', ground: ['#eef4fb', '#ffffff', '#cddcec'], edge: '#aebfd3', out: '#e3ebf5', tall: 'cypress', blade: ['#7f9f8e', '#dcefe6'], tufts: 0.22, daisy: ['#ffffff', '#d6ebff', '#a9d2ff'], flowers: 0.18, fly: false, snow: true,
+    sky: '#bcd8ef', fog: '#dde9f5', hemi: '#eef6ff', hemiG: '#8fa6bf', sun: '#fff2e2' },
 };
 let TH = THEMES.bagh;
 let seed = 7; const rnd = () => ((seed = (seed * 16807) % 2147483647) / 2147483647);
@@ -52,7 +54,14 @@ function canvasTex(size, draw, rep = 1) {
 }
 const lam = o => new THREE.MeshLambertMaterial(o);
 const m4 = new THREE.Matrix4(), q = new THREE.Quaternion(), eu = new THREE.Euler(), sv = new THREE.Vector3(), pv = new THREE.Vector3();
+// برف روی رویه‌های رو به بالا (درخت، پرچین، جدول، سنگ) در نقشه‌ی برفی
+function snowify(g) {
+  const c = g.attributes.color, n = g.attributes.normal, p = g.attributes.position; if (!c || !n) return g;
+  for (let i = 0; i < c.count; i++) { const k = Math.min(1, Math.max(0, (n.getY(i) - 0.12 + (fbm(p.getX(i) * 4, p.getY(i) * 4, p.getZ(i) * 4) - 0.5) * 0.6) / 0.42)) * 0.9; C.setRGB(c.getX(i), c.getY(i), c.getZ(i)).lerp(C2.set('#f5f9ff'), k); c.setXYZ(i, C.r, C.g, C.b); }
+  return g;
+}
 function inst(geo, mat, list, f, shadow = true) {
+  if (TH.snow && geo.attributes.color && mat.vertexColors) geo = snowify(geo.clone());
   const im = new THREE.InstancedMesh(geo, mat, list.length);
   list.forEach((o, i) => { const [x, y, z, s, ry, sy, rx] = f(o, i); eu.set(rx || 0, ry || 0, 0); q.setFromEuler(eu); im.setMatrixAt(i, m4.compose(pv.set(x, y, z), q, sv.set(s, sy || s, s))); });
   im.castShadow = shadow; im.receiveShadow = true; im.computeBoundingSphere(); return im;
@@ -105,9 +114,17 @@ const sandDetail = () => canvasTex(256, (g, S) => {
   for (let i = 0; i < 26; i++) { const y = rnd() * S; g.strokeStyle = 'rgba(150,120,80,.18)'; g.lineWidth = 2; g.beginPath(); for (let x = 0; x <= S; x += 8) g.lineTo(x, y + Math.sin(x * 0.05 + i) * 4); g.stroke(); g.strokeStyle = 'rgba(255,250,235,.4)'; g.beginPath(); for (let x = 0; x <= S; x += 8) g.lineTo(x, y + 2 + Math.sin(x * 0.05 + i) * 4); g.stroke(); }
   for (let i = 0; i < 1600; i++) { g.fillStyle = rnd() < 0.5 ? 'rgba(120,90,50,.25)' : 'rgba(255,255,245,.45)'; g.fillRect(rnd() * S, rnd() * S, 1.4, 1.4); }
 }, 1);
+// ریزنقش برف: رد باد، برق ریز بلور
+const snowDetail = () => canvasTex(256, (g, S) => {
+  g.fillStyle = '#f0f0f0'; g.fillRect(0, 0, S, S);
+  for (let i = 0; i < 18; i++) { const y = rnd() * S; g.strokeStyle = 'rgba(120,150,190,.09)'; g.lineWidth = 3; g.beginPath(); for (let x = 0; x <= S; x += 8) g.lineTo(x, y + Math.sin(x * 0.03 + i) * 6); g.stroke(); }
+  for (let i = 0; i < 900; i++) { g.fillStyle = rnd() < 0.6 ? 'rgba(140,165,200,.18)' : 'rgba(255,255,255,.9)'; g.fillRect(rnd() * S, rnd() * S, 1.5, 1.5); }
+}, 1);
 // ریزنقش چمن (خاکستری روشن، رنگ اصلی از رنگ رأس زمین می‌آید)
 const grassDetail = () => canvasTex(256, (g, S) => {
-  g.fillStyle = '#e9e9e9'; g.fillRect(0, 0, S, S);
+  // چمن زده‌شده: خانه‌های شطرنجی روشن و تیره (هر خانه ۲٫۵ متر) با لبه‌ی نرم
+  g.fillStyle = '#e4e4e4'; g.fillRect(0, 0, S, S); const h = S / 2;
+  for (const [cx, cy] of [[0, 0], [h, h]]) { const gr = g.createLinearGradient(cx, 0, cx + h, 0); gr.addColorStop(0, '#f2f2f2'); gr.addColorStop(0.5, '#f7f7f7'); gr.addColorStop(1, '#f2f2f2'); g.fillStyle = gr; g.fillRect(cx, cy, h, h); }
   for (let i = 0; i < 1400; i++) { const x = rnd() * S, y = rnd() * S; g.strokeStyle = rnd() < 0.5 ? 'rgba(70,90,50,0.22)' : 'rgba(255,255,240,0.35)'; g.lineWidth = 1.3; g.beginPath(); g.moveTo(x, y); g.quadraticCurveTo(x + (rnd() - 0.5) * 4, y - 3, x + (rnd() - 0.5) * 5, y - 5 - rnd() * 5); g.stroke(); }
 }, 1);
 
@@ -273,7 +290,7 @@ export function buildGarden(world, LOW, theme = 'bagh') {
     if (r > Rr + 0.5) C.lerp(C2.set(TH.out), Math.min(1, (r - Rr) / 6));
     return C;
   });
-  const gm = new THREE.Mesh(ground, lam({ vertexColors: true, map: KV ? sandDetail() : grassDetail() })); gm.material.map.repeat.set(S / 5, S / 5); gm.receiveShadow = true; world.add(gm);
+  const gm = new THREE.Mesh(ground, lam({ vertexColors: true, map: KV ? sandDetail() : TH.snow ? snowDetail() : grassDetail() })); gm.material.map.repeat.set(S / 5, S / 5); gm.receiveShadow = true; world.add(gm);
 
   // آجرفرش: صلیب چهارباغ، حلقه‌ی میانی و میدان گرد حوض؛ بافت هم‌راستای جهان تا درزها یکی باشند
   const pave = lam({ map: pavingTex() }), worldUV = (g, k = 0.25) => { const p = g.attributes.position, uv = new Float32Array(p.count * 2); for (let i = 0; i < p.count; i++) { uv[i * 2] = p.getX(i) * k; uv[i * 2 + 1] = p.getZ(i) * k; } g.setAttribute('uv', new THREE.BufferAttribute(uv, 2)); return g; };
@@ -396,7 +413,7 @@ export function buildGarden(world, LOW, theme = 'bagh') {
 
   // دیوار آجری با سرپوش سنگی و ستون‌های گنبددار، چهار ایوان کاشی‌کاری
   const bT = KV ? adobeTex() : brickTex(); bT.repeat.set(1.5, 0.7);
-  const wallM = lam({ map: bT }), capM = lam({ color: '#efe3c6' }), domeM = lam({ color: '#2fb7b0' }), tileM = lam({ map: tileTex(1) });
+  const wallM = lam({ map: bT }), capM = lam({ color: TH.snow ? '#f7fbff' : '#efe3c6' }), domeM = lam({ color: '#2fb7b0' }), tileM = lam({ map: tileTex(1) });
   const segs = [], pills = [], wn = Math.round(104 * Rr / 36);
   for (let i = 0; i < wn; i++) { const a = i / wn * TAU; if (Math.abs(Math.sin(a * 2)) < 0.25) continue; (i % 6 === 0 ? pills : segs).push({ a }); }
   const wr = Rr + 0.9, onW = (a, f) => [Math.cos(a) * wr, f, Math.sin(a) * wr, 1, -a + Math.PI / 2];
@@ -475,6 +492,19 @@ export function buildGarden(world, LOW, theme = 'bagh') {
     tick.push(t => { for (let i = 0; i < NB; i++) { const b = B[i], u = t * b.sp + b.ph, x = b.x + Math.sin(u) * b.R, z = b.z + Math.sin(u * 1.7) * b.R * 0.6, y = 0.7 + Math.sin(u * 3.1) * 0.25 + 0.3; const dx = Math.cos(u) * b.R, dz = Math.cos(u * 1.7) * 1.7 * b.R * 0.6; E.set(0, Math.atan2(dx, dz), 0); Q.setFromEuler(E); const f = Math.abs(Math.sin(t * 16 + b.ph)); Sx.set(0.25 + f * 0.9, 1, 1); M4.compose(V.set(x, y, z), Q, Sx); bf.setMatrixAt(i, M4); } bf.instanceMatrix.needsUpdate = true; });
   }
 
+  // ---------- بارش برف دور دوربین ----------
+  if (TH.snow) {
+    const NS = LOW ? 260 : 600, sp = new Float32Array(NS * 3), sv = new Float32Array(NS);
+    for (let i = 0; i < NS; i++) { sp[i * 3] = (rnd() - 0.5) * 50; sp[i * 3 + 1] = rnd() * 22; sp[i * 3 + 2] = (rnd() - 0.5) * 50; sv[i] = 1.2 + rnd() * 1.3; }
+    const sg = new THREE.BufferGeometry(); sg.setAttribute('position', new THREE.BufferAttribute(sp, 3));
+    const flake = canvasTex(32, (g, S) => { const r = g.createRadialGradient(S / 2, S / 2, 0, S / 2, S / 2, S / 2); r.addColorStop(0, 'rgba(255,255,255,1)'); r.addColorStop(0.45, 'rgba(255,255,255,.8)'); r.addColorStop(1, 'rgba(255,255,255,0)'); g.fillStyle = r; g.fillRect(0, 0, S, S); });
+    const sm = new THREE.PointsMaterial({ size: 0.34, map: flake, transparent: true, depthWrite: false, opacity: 0.95 }), pts = new THREE.Points(sg, sm); pts.frustumCulled = false; world.add(pts);
+    let lt = 0; tick.push(t => {
+      const dt = Math.min(0.1, t - lt || 0); lt = t; const fc = world.userData.focus, cx = fc && fc.z > -900 ? fc.x : 0, cz = fc && fc.z > -900 ? fc.z : 0;
+      for (let i = 0; i < NS; i++) { let y = sp[i * 3 + 1] - sv[i] * dt; if (y < 0) y += 22; sp[i * 3 + 1] = y; let x = sp[i * 3] + Math.sin(t * 0.7 + i) * 0.4 * dt, z = sp[i * 3 + 2]; if (x - cx > 25) x -= 50; else if (x - cx < -25) x += 50; if (z - cz > 25) z -= 50; else if (z - cz < -25) z += 50; sp[i * 3] = x; sp[i * 3 + 2] = z; }
+      sg.attributes.position.needsUpdate = true;
+    });
+  }
   world.userData.tick = (t, px) => { for (const f of tick) f(t, px); };
   // پله‌ی سبک برای گوشی‌های کند: نیمی از چمن و گل‌های ریز، بدون پروانه
   world.userData.lite = () => { tm.count = tm.count >> 1; dz.count = dz.count >> 1; world.traverse(o => { if (o.userData.lite === 1) o.visible = false; }); };
