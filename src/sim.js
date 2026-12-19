@@ -276,7 +276,7 @@ export class Match {
     if (v.hp <= 0) this.kill(v, by);
   }
   kill(v, by) {
-    this.remove(v); this.ev.push({ type: 'die', id: v.id, x: v.x, z: v.z, key: v.key, kind: v.kind, owner: v.owner, by: by ? (by.kind === 'foe' ? by.key : 'player') : 'fog', t: this.t });
+    this.remove(v); this.ev.push({ type: 'die', id: v.id, x: v.x, z: v.z, key: v.key, kind: v.kind, owner: v.owner, by: by ? (by.kind === 'foe' ? by.key : 'player') : 'fog', ko: by && by.owner >= 0 ? by.owner : -1, t: this.t });
     const killer = by && by.owner >= 0 ? this.players[by.owner] : null;
     if (v.kind === 'foe') {
       const f = FOES[v.key]; let coins = this.hunt && !f.boss ? 1 : f.coins;

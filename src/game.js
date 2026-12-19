@@ -372,6 +372,12 @@ function pickOut(i) {
   el.classList.add('done'); [...el.children].forEach((c, j) => c.classList.add(j === i ? 'chosen' : 'out'));
   PICKT = setTimeout(() => el.classList.add('hide'), 420);
 }
+// خبر نبرد: چه کسی چه کسی را از میدان بیرون کرد
+const pTag = id => { const p = sim.players[id]; return p ? `<b style="color:${p.color}">${id === MEI ? 'تو' : esc(p.name)}</b>` : ''; };
+function feed(html) {
+  if (QUIET) return; const f = $('feed'), d = document.createElement('div'); d.innerHTML = html; f.prepend(d);
+  while (f.children.length > 2) f.lastChild.remove(); setTimeout(() => d.classList.add('out'), 3800); setTimeout(() => d.remove(), 4300);
+}
 function rankBoard() {
   const r = sim.rank(), el = $('board'); let h = '';
   r.slice(0, 5).forEach((p, i) => { h += `<div class="${p.id === MEI ? 'me' : ''}"><span><span class="c" style="background:${p.color}"></span>${fa(i + 1)}. ${esc(p.name)}</span><span>${fa(p.gems)}</span></div>`; });
@@ -416,7 +422,7 @@ function readInput() {
 let MEI = 0, NET = null, QUIET = false, CAMSNAP = false, SEED0 = 0, SQMAX = 0;   // جایگاه من در مسابقه (چندنفره: هر جایی) و اتصال شبکه
 let paused = false, sim = null, acc = 0, last = 0, camPos = new THREE.Vector3(0, 30, 30), camLook = new THREE.Vector3(), camLead = new THREE.Vector3(), started = false, startKey = 'rostam';
 if (Q.has('hero') && HEROES[Q.get('hero')]) startKey = Q.get('hero');   // آزمون: ?hero=zal&auto
-function clearMatch() {
+function clearMatch() { $('feed').innerHTML = '';
   TUT = null; $('tip').classList.add('hide');
   for (const v of VIEW.values()) scene.remove(v.root); VIEW.clear(); for (const v of DEAD) scene.remove(v.root); DEAD.length = 0; for (const p of PK.values()) scene.remove(p.g); PK.clear(); for (const c of CH) c && scene.remove(c.g); CH.length = 0; for (const f of FLY) scene.remove(f.m); FLY.length = 0;
   for (const f of FX) scene.remove(f.m); FX.length = 0; tags.querySelectorAll('.tag').forEach(t => t.remove()); tagEls.length = 0; chestTag.className = 'ctag hide';
@@ -446,7 +452,7 @@ function handleEvents() { if (started && sim.players[MEI]) SQMAX = Math.max(SQMA
     switch (e.type) {
       case 'spawn': { const u = sim.units.get(e.id); if (u && !VIEW.has(u.id)) { const v = makeUnit(u); if (u.kind === 'hero' && sim.t > 0.1) { v.drop = 1; ringFx(u.x, u.z, '#ffe9a0', 2, 0.5); if (nearMe({ x: u.x, z: u.z }, 16)) burst(u.x, 0.8, u.z, '#fff0b8', 14, 3); } } break; }
       case 'gone': { const v = VIEW.get(e.id); if (v) { dropView(v); VIEW.delete(e.id); } break; }
-      case 'die': { const v = VIEW.get(e.id); if (v) { VIEW.delete(e.id); if (v.bar) v.bar.g.visible = false; v.flash = 0; for (const m of v.mats) m.userData.FL.value = 0; if (v.boss && nearMe(v.root.position, 20)) { hitStop(0.22); shake(0.5, 0.5); } v.dead = 1.6; DEAD.push(v); play(v, 'die', true); if (nearMe(v.root.position, 16)) setTimeout(() => poof(v.root.position.x, 0.4, v.root.position.z), 650); } if (e.kind === 'hero' && e.owner === MEI) sfx('bad'); else if (v) sfx('pop', v.root.position.x, v.root.position.z, 0.8); break; }
+      case 'die': { const v = VIEW.get(e.id); if (v) { VIEW.delete(e.id); if (v.bar) v.bar.g.visible = false; v.flash = 0; for (const m of v.mats) m.userData.FL.value = 0; if (v.boss && nearMe(v.root.position, 20)) { hitStop(0.22); shake(0.5, 0.5); } v.dead = 1.6; DEAD.push(v); play(v, 'die', true); if (nearMe(v.root.position, 16)) setTimeout(() => poof(v.root.position.x, 0.4, v.root.position.z), 650); } if (e.kind === 'foe' && FOES[e.key]?.boss && e.ko >= 0 && !sim.hunt) { feed(`${pTag(e.ko)} <span>دیو سپید را از پا درآورد!</span>`); if (e.ko === MEI) banner('دیو سپید را شکست دادی!', 'گوهرهایش را جمع کن', 2.2); } if (e.kind === 'hero' && e.owner === MEI) sfx('bad'); else if (v) sfx('pop', v.root.position.x, v.root.position.z, 0.8); break; }
       case 'hit': case 'shot': { const v = VIEW.get(e.from); if (v) { play(v, e.type === 'shot' ? 'ranged' : 'melee', true); v.atk = 0.55; v.lunge = e.type === 'shot' ? 0.6 : 1; } const fu = sim.units.get(e.from); if (e.type === 'shot') { shotFx(e.from, e.to, e.kind, e.t); if (fu) sfx(e.kind === 'arrow' ? 'shoot' : 'magic', fu.x, fu.z, fu.owner === MEI ? 0.8 : 0.5); } else if (fu) { const mine = fu.owner === MEI, fx = fu.x, fz = fu.z; sfx('swing', fx, fz, mine ? 0.7 : 0.4); setTimeout(() => sfx('hit', fx, fz, mine ? 1 : 0.5), 90); } break; }
       case 'slam': ringFx(e.x, e.z, e.gold ? '#ffd35a' : '#ffe9a0', 3.2, 0.45); if (Math.hypot(e.x - me.x, e.z - me.z) < 14) { sfx('slam', e.x, e.z); shake(0.18, 0.15); if (Math.hypot(e.x - me.x, e.z - me.z) < 6) hitStop(0.06); for (let i = 0; i < 5; i++) dust(e.x + Math.cos(i * 1.26) * 1.2, e.z + Math.sin(i * 1.26) * 1.2); } break;
       case 'dmg': { const v = VIEW.get(e.id); const u = sim.units.get(e.id); if (v && u && (u.owner === MEI || Math.hypot(u.x - me.x, u.z - me.z) < 10)) { floatText(u.x, v.h + 0.3, u.z, fa(e.n), (u.owner === MEI ? 'hurt' : e.own === MEI ? 'deal' : '') + (e.n >= 45 ? ' big' : '')); v.flash = 1; v.lastHit = performance.now(); { const dx = u.x - e.bx, dz = u.z - e.bz, dl = Math.hypot(dx, dz) || 1, k = v.boss ? 0.06 : Math.min(0.42, 0.14 + e.n / 160); v.kx += dx / dl * k; v.kz += dz / dl * k; } hitSpark(u.x, v.h * 0.55, u.z, u.owner === MEI ? '#ffd0a0' : '#fff2b0'); v.hitT = 0.14; if (v.hero && v.atk <= 0 && !u.moving) { play(v, 'hit', true); v.atk = 0.3; } } break; }
@@ -459,7 +465,9 @@ function handleEvents() { if (started && sim.players[MEI]) SQMAX = Math.max(SQMA
       case 'merge': { const u = sim.units.get(e.id); const old = VIEW.get(e.id); if (old) { dropView(old); VIEW.delete(e.id); } if (u) { makeUnit(u); ringFx(u.x, u.z, '#ffd35a', 5, 0.8); if (nearMe({ x: u.x, z: u.z }, 18)) { pillar(u.x, u.z); burst(u.x, 1.2, u.z, '#ffd35a', 30, 5); } } if (e.p === MEI) { shake(0.35, 0.25); sfx('merge'); banner(HEROES[e.key].fa + ' زرین شد!', 'سه قهرمان یکسان یکی شدند', 1.8); } break; }
       case 'need': if (toastT <= 0) toast(`برای این صندوقچه ${fa(e.cost)} سکه لازم است`); break;
       case 'full': if (toastT <= 0) toast('گروهت پر است'); break;
-      case 'wipe': if (e.by >= 0) botEmote(e.by, [1, 5, 3]); botEmote(e.p, [2, 4]); if (e.p === MEI) { banner('گروهت شکست خورد', e.lose ? `${fa(e.lose)} گوهر روی زمین ریخت` : 'چند لحظه‌ی دیگر برمی‌گردی', 2.4); $('pick').classList.add('hide'); } break;
+      case 'wipe': if (e.by >= 0) botEmote(e.by, [1, 5, 3]); botEmote(e.p, [2, 4]);
+        if (!sim.hunt) feed(e.by >= 0 ? `${pTag(e.by)}<i class="swd"></i>${pTag(e.p)}` : `${pTag(e.p)} <span>از میدان بیرون شد</span>`);
+        if (e.by === MEI && !sim.hunt) { const v = sim.players[e.p]; banner('شکستش دادی!', `گروه ${esc(v.name)} از میدان بیرون شد`, 1.7); sfx('merge', undefined, undefined, 0.7); shake(0.25, 0.2); } if (e.p === MEI) { banner('گروهت شکست خورد', e.lose ? `${fa(e.lose)} گوهر روی زمین ریخت` : 'چند لحظه‌ی دیگر برمی‌گردی', 2.4); $('pick').classList.add('hide'); } break;
       case 'boss': shake(0.6, 0.5); if (!sim.hunt) banner('دیو سپید آمد!', 'وسط باغ، کنار حوض. گوهر زیادی دارد', 2.8); break;
       case 'pierce': { pierceFx(e); const v = VIEW.get(e.from); sfx('shoot', e.x, e.z); sfx('magic', e.x, e.z, 0.7); skillTag(v, 'تیر آرش!'); if (nearMe({ x: e.x, z: e.z }, 6)) shake(0.08, 0.12); break; }
       case 'dash': { const v = VIEW.get(e.id); for (let i = 0; i < 5; i++) { const k = i / 4; dust(e.x0 + (e.x1 - e.x0) * k, e.z0 + (e.z1 - e.z0) * k); } if (v) { v.spin = 1; ringFx(e.x1, e.z1, e.gold ? '#ffd35a' : '#ffffff', 2.0, 0.32); skillTag(v, 'یورش!'); } sfx('swing', e.x1, e.z1); setTimeout(() => sfx('swing', e.x1, e.z1, 0.8), 120); if (nearMe({ x: e.x1, z: e.z1 }, 6)) hitStop(0.04); break; }
