@@ -1,7 +1,7 @@
 <!doctype html>
 <html lang="fa" dir="rtl" data-models="json">
 <head>
-<meta name="tg-ver" content="9c5f00f-12191445">
+<meta name="tg-ver" content="490ae60-12192047">
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover">
 <meta name="theme-color" content="#16233a">
@@ -111,12 +111,23 @@ html,body{height:100%;overflow:hidden;background:#16233a;font-family:Vazirmatn,s
 #joy{position:fixed;width:120px;height:120px;border-radius:50%;border:3px solid rgba(255,255,255,.35);background:rgba(255,255,255,.08);pointer-events:none;z-index:4;transform:translate(-50%,-50%)}
 #joy i{position:absolute;left:50%;top:50%;width:52px;height:52px;margin:-26px 0 0 -26px;border-radius:50%;background:rgba(255,246,226,.75);box-shadow:0 3px 8px rgba(0,0,0,.4)}
 #pick{position:fixed;left:0;right:0;bottom:max(14px,env(safe-area-inset-bottom));display:flex;justify-content:center;gap:14px;z-index:8}
-.card{width:136px;background:linear-gradient(#fff6e2,#f0dcb0);border:3px solid var(--gold2);border-radius:16px;color:var(--ink);text-align:center;padding:6px 6px 8px;box-shadow:0 6px 0 #7a4a10,0 10px 24px rgba(0,0,0,.45);cursor:pointer;position:relative;animation:pop .35s cubic-bezier(.2,1.6,.4,1)}
-.card img{width:100%;aspect-ratio:1;object-fit:cover;object-position:50% 20%;border-radius:10px;background:#efe2c4}
-.card h3{font:900 17px Estedad,Vazirmatn;margin-top:2px}
-.card small{font:700 12px Vazirmatn;color:#6b4a2a;display:block}
-.card .x3{position:absolute;top:-10px;left:-10px;background:linear-gradient(#ffe9a0,#e9a72a);border-radius:12px;padding:1px 8px;font:900 12px Vazirmatn;box-shadow:0 2px 0 #7a4a10}
-.card .bar{height:4px;background:#d9c59a;border-radius:2px;margin-top:5px;overflow:hidden}.card .bar i{display:block;height:100%;background:var(--lapis);transition:width .1s linear}
+.card{width:min(118px,29vw);background:linear-gradient(color-mix(in srgb,var(--rc,#2a4f8f) 30%,#fffaf0),#f3e2bb 60%);border:3px solid #fff;outline:3px solid var(--rc,#2a4f8f);border-radius:18px;color:var(--ink);text-align:center;padding:5px 5px 7px;box-shadow:0 6px 0 rgba(0,0,0,.45),0 12px 26px rgba(0,0,0,.45);cursor:pointer;position:relative;transform:rotate(var(--rot,0deg));animation:pop .38s cubic-bezier(.2,1.6,.4,1) backwards;transition:transform .25s cubic-bezier(.2,1.5,.4,1),opacity .25s}
+.card .pv{position:relative;border-radius:12px;overflow:hidden;background:#fff}
+.card img{display:block;width:100%;aspect-ratio:1;object-fit:cover;object-position:50% 20%;mix-blend-mode:multiply;filter:saturate(1.08) contrast(1.04)}
+.card .pv::before{content:"";position:absolute;inset:0;background:radial-gradient(circle at 50% 40%,#fff 0,color-mix(in srgb,var(--rc,#2a4f8f) 35%,#fff) 55%,var(--rc,#2a4f8f) 100%)}.card .pv img{position:relative}
+#pick:not(.hide)~#emo,#pick:not(.hide)~#emoBar{display:none}
+.card .lvb{position:absolute;top:4px;right:4px;width:26px;height:28px;font:900 15px/26px Estedad,Vazirmatn;color:#fff;background:linear-gradient(#3c66b8,#1d3570);clip-path:polygon(50% 0,100% 18%,100% 65%,50% 100%,0 65%,0 18%);text-shadow:0 1px 0 #000}
+.card .ab{position:absolute;left:0;right:0;bottom:0;padding:9px 4px 3px;font:800 11px Vazirmatn;color:#fff;background:linear-gradient(transparent,rgba(0,0,0,.72));text-shadow:0 1px 2px #000}
+.card h3{font:900 16px Estedad,Vazirmatn;margin-top:3px;line-height:1.3}
+.card small{font:700 11px Vazirmatn;color:#6b4a2a;display:block}
+.card .pips{display:flex;justify-content:center;gap:5px;margin-top:4px}.card .pips i{width:20px;height:9px;border-radius:5px;background:#d9c59a;box-shadow:inset 0 1px 0 rgba(0,0,0,.2)}
+.card .pips i.on{background:linear-gradient(#ffe48a,#e9a72a);box-shadow:0 0 6px #ffd35a}.card .pips i.nx{background:#bfe3a8;animation:eiP .55s ease-in-out infinite alternate}
+.card .x3{position:absolute;z-index:2;top:-13px;left:0;right:0;margin:auto;width:max-content;white-space:nowrap;background:linear-gradient(#fff3b0,#e9a72a);border:2px solid #7a4a10;border-radius:12px;padding:0 10px;font:900 12px/20px Vazirmatn;box-shadow:0 2px 0 #7a4a10;animation:breathe 1s ease-in-out infinite}
+.card.gold{outline-color:#ffc43a;box-shadow:0 0 0 6px rgba(255,211,90,.35),0 0 26px #ffd35a,0 6px 0 rgba(0,0,0,.45)}
+.card.gold::after{content:"";position:absolute;inset:0;border-radius:15px;background:linear-gradient(115deg,transparent 35%,rgba(255,255,255,.65) 50%,transparent 65%) -150% 0/250% 100% no-repeat;animation:shine 1.6s linear infinite;pointer-events:none}
+@keyframes shine{to{background-position:150% 0}}
+#pick.done .card.chosen{transform:translateY(-70px) scale(1.12);opacity:0;transition-duration:.42s}#pick.done .card.out{transform:translateY(40px) scale(.85);opacity:0}
+.card .bar{height:4px;background:#d9c59a;border-radius:2px;margin-top:5px;overflow:hidden}.card .bar i{display:block;height:100%;background:var(--rc,var(--lapis));transition:width .1s linear}
 @keyframes pop{from{transform:scale(.4) translateY(40px);opacity:0}to{transform:none;opacity:1}}
 .screen{position:fixed;inset:0;z-index:20;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:16px;background:radial-gradient(ellipse at 50% 30%,#2b4a82,#121b30 70%);text-align:center;padding:20px}
 .screen h1{font:900 64px Estedad,Vazirmatn;background:linear-gradient(#fff6cf,#ffd35a 45%,#c98a1c 72%,#ffe9a0);-webkit-background-clip:text;background-clip:text;color:transparent;filter:drop-shadow(0 4px 0 #3a1c08)}
@@ -263,6 +274,21 @@ html,body{height:100%;overflow:hidden;background:#16233a;font-family:Vazirmatn,s
 #vs .vc.me i{box-shadow:0 0 0 4px var(--gold),0 4px 0 rgba(0,0,0,.4)}#vs .vc.me b{color:var(--gold)}
 #vs .vc.fr b{color:#7fe3ff}
 @keyframes vcIn{from{transform:translateY(30px) scale(.4);opacity:0}}
+#vs .vmap{display:block;font:900 18px Estedad,Vazirmatn;color:#ffe9a0;margin-bottom:4px}
+.qi{background:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect x='7' y='5' width='18' height='22' rx='2' fill='%23fff1c9' stroke='%235a3000' stroke-width='1.4'/%3E%3Crect x='4' y='3' width='24' height='5' rx='2.5' fill='%23e9a72a' stroke='%235a3000' stroke-width='1.3'/%3E%3Crect x='4' y='24' width='24' height='5' rx='2.5' fill='%23e9a72a' stroke='%235a3000' stroke-width='1.3'/%3E%3Cpath d='M11 12h10M11 16h10M11 20h6' stroke='%23a5753a' stroke-width='1.8' stroke-linecap='round'/%3E%3Cpath d='M20 18l2 2 4-5' fill='none' stroke='%232f9a3a' stroke-width='2.6' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E") center/contain no-repeat}
+#mQst{position:absolute;left:12px;top:calc(max(10px,env(safe-area-inset-top)) + 62px);width:62px;padding:6px 0 4px;border-radius:16px;border:2px solid rgba(255,211,90,.55);background:linear-gradient(#24345e,#131c36);box-shadow:0 4px 0 rgba(0,0,0,.4);color:#fff;display:flex;flex-direction:column;align-items:center;gap:1px;cursor:pointer;font:900 11px Vazirmatn;z-index:3}
+#mQst i{width:34px;height:34px}#mQst b{font:900 12px Estedad,Vazirmatn;color:#ffd35a}
+#mQst.dot::after{content:"!";position:absolute;top:-7px;right:-7px;width:20px;height:20px;border-radius:50%;background:#e8323a;color:#fff;font:900 13px/18px Vazirmatn;text-align:center;border:2px solid #fff;animation:eiP .6s ease-in-out infinite alternate}
+#mQst.dot i{animation:qwig 1.6s ease-in-out infinite}@keyframes qwig{0%,70%,100%{transform:rotate(0)}78%{transform:rotate(-12deg)}86%{transform:rotate(10deg)}94%{transform:rotate(-5deg)}}
+.qn .rc.qi{width:40px;height:40px;background-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect x='7' y='5' width='18' height='22' rx='2' fill='%23fff1c9' stroke='%235a3000' stroke-width='1.4'/%3E%3Crect x='4' y='3' width='24' height='5' rx='2.5' fill='%23e9a72a' stroke='%235a3000' stroke-width='1.3'/%3E%3Crect x='4' y='24' width='24' height='5' rx='2.5' fill='%23e9a72a' stroke='%235a3000' stroke-width='1.3'/%3E%3Cpath d='M11 12h10M11 16h10M11 20h6' stroke='%23a5753a' stroke-width='1.8' stroke-linecap='round'/%3E%3Cpath d='M20 18l2 2 4-5' fill='none' stroke='%232f9a3a' stroke-width='2.6' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E")}.qbar{position:relative;height:16px;border-radius:8px;background:#d9c59a;margin-top:4px;overflow:hidden;box-shadow:inset 0 2px 0 rgba(0,0,0,.15)}
+.qbar i{position:absolute;inset:0 0 0 auto;background:linear-gradient(#8fe36a,#3fae3a);border-radius:8px;transition:width .4s}.rn.got .qbar i{background:linear-gradient(#ffe48a,#e9a72a)}
+.qbar span{position:relative;display:block;text-align:center;font:900 11px/16px Vazirmatn;color:#fff;text-shadow:0 1px 2px #000}
+.rn .rs.lock .qc{display:inline-block;width:16px;height:16px;vertical-align:-3px;margin-left:2px;background-size:contain}
+.qb{background:linear-gradient(#f3ecff,#e2d6fb);border-color:#b9a4e8}.qb.ok{border-color:var(--gold2)}
+#qLeft{text-align:center;font:800 12px Vazirmatn;color:#6b4a2a;margin:2px 0 6px}
+#endQ{display:flex;flex-direction:column;align-items:center;gap:5px;margin-top:6px}
+.qd{display:flex;align-items:center;gap:6px;background:rgba(20,30,58,.88);border:2px solid #ffd35a;border-radius:12px;padding:3px 10px 3px 6px;font:800 13px Vazirmatn;color:#fff;opacity:0;animation:qdIn .45s cubic-bezier(.2,1.4,.4,1) forwards}.qd i{width:24px;height:24px}
+@keyframes qdIn{from{opacity:0;transform:translateY(10px) scale(.8)}to{opacity:1;transform:none}}
 </style>
 <script type="importmap">{"imports":{"three":"./lib/three.module.min.js","three/addons/":"./lib/addons/"}}</script>
 </head>
@@ -283,11 +309,13 @@ html,body{height:100%;overflow:hidden;background:#16233a;font-family:Vazirmatn,s
 <div id="loading" class="screen"><h1>تیم قهرمان</h1><div id="loadBar"><i></i></div><p id="loadTxt">بارگذاری قهرمان‌ها…</p></div>
 <div id="menu" class="hide">
   <div class="mtop"><div class="chipv tchip" id="mTroC"><i class="tro"></i><span id="mTro">۰</span><small id="mTit"></small></div><div class="mtitle">تیم قهرمان</div><div class="chipv"><i class="coin2"></i><span id="mCoins">۰</span></div></div>
+  <button id="mQst"><i class="qi"></i><span>مأموریت</span><b id="mQstN">۰/۳</b></button>
   <div class="mmid"><div class="plate"><div class="lv" id="mLv">۱</div><h2 id="mName">رستم</h2></div><small id="mRole"></small></div>
   <div class="mbot"><div id="party"></div><div id="roster"></div><button id="mMode">نبرد کلاسیک ▾</button><button class="btn" id="mGo">نبرد!</button></div>
   <nav class="tabs"><button data-t="heroes">قهرمان‌ها</button><button data-t="play" class="on">نبرد</button><button data-t="fr">دوستان</button><button data-t="set">تنظیمات</button></nav>
 </div>
 <div id="heroes" class="sheet hide"><button class="x" data-close>✕</button><h3>قهرمان‌ها</h3><div id="hgrid"></div><div id="hdet"></div></div>
+<div id="qst" class="sheet hide"><button class="x" data-close>✕</button><h3>مأموریت‌های امروز</h3><p id="qLeft"></p><div id="qlist"></div></div>
 <div id="road" class="sheet hide"><button class="x" data-close>✕</button><h3>راه افتخار</h3><p id="rTitle" class="rtit"></p><div id="rlist"></div></div>
 <div id="open" class="hide"><h3 id="oT"></h3><div id="oBox" class="obox"></div><div id="oCards"></div><button class="btn hide" id="oGo">ادامه</button></div>
 <div id="fr" class="sheet hide"><button class="x" data-close>✕</button><h3>دوستان و گروه</h3><div id="flist"></div></div>
@@ -298,7 +326,7 @@ html,body{height:100%;overflow:hidden;background:#16233a;font-family:Vazirmatn,s
 <button id="emo" class="hide">😀</button><div id="emoBar" class="hide"></div><div id="resp" class="hide"><small>بازگشت به میدان</small><b>۳</b></div><div id="netw" class="hide">اتصال ضعیف است…</div>
 <div id="set" class="sheet hide"><button class="x" data-close>✕</button><h3>تنظیمات</h3><div id="slist"></div></div>
 <div id="modes" class="sheet hide"><button class="x" data-close>✕</button><h3>حالت بازی</h3><div id="mlist"></div></div>
-<div id="end" class="screen hide"><h1 id="endT">پایان</h1><div id="endBox"><div class="rew" id="endRew"></div><div class="rew" id="endCards"></div><div id="endList"></div></div><button class="btn" id="again">ادامه</button></div>
+<div id="end" class="screen hide"><h1 id="endT">پایان</h1><div id="endBox"><div class="rew" id="endRew"></div><div class="rew" id="endCards"></div><div id="endQ"></div><div id="endList"></div></div><button class="btn" id="again">ادامه</button></div>
 
 <script type="module" src="src/game.js"></script>
 <script>if ('serviceWorker' in navigator && location.protocol === 'https:' && !window.TGApp) navigator.serviceWorker.register('sw.js').catch(() => {});</script>

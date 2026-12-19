@@ -5,14 +5,14 @@ import * as SkeletonUtils from 'three/addons/utils/SkeletonUtils.js';
 import { mergeGeometries as mergeGeo } from 'three/addons/utils/BufferGeometryUtils.js';
 import { Match } from './sim.js';
 import { api, register, hasId, ID, NetMatch } from './net.js';
-import { buildGarden, rbox, paint, solid } from './garden.js';
+import { buildGarden, rbox, paint, solid, THEMES } from './garden.js';
 import { initFX, updateFX, hitSpark, dust, poof, burst, coinFountain, pillar } from './fx.js';
 import { HEROES, HERO_KEYS, FOES, GOLD, RULES, fa } from './data.js';
 import { toon, toonify, addRim, addTeamRim, addOutline } from './style3d.js';
 import { attachProp } from './props.js';
 import { buildClips } from './motion.js';
 import { initLoot, makeLoot, teamRingTex } from './loot.js';
-import { P, save, MODES, NEED_CARDS, NEED_COINS, canUp, upgrade, isMax, levels, avgLv, mul, reward, ROAD, CHEST_FA, title, claimed, claimable, claim } from './profile.js';
+import { P, save, MODES, NEED_CARDS, NEED_COINS, canUp, upgrade, isMax, levels, avgLv, mul, reward, ROAD, CHEST_FA, title, claimed, claimable, claim, QUESTS, daily, questTick, questReady, questClaim, questLeft } from './profile.js';
 import { POOL_R } from './layout.js';
 import { play as sound, music, setOn } from './audio.js';
 
@@ -41,7 +41,7 @@ renderer.shadowMap.enabled = true; renderer.shadowMap.type = LOW ? THREE.PCFShad
 const scene = new THREE.Scene();
 scene.background = new THREE.Color('#9fd6f2'); scene.fog = new THREE.Fog('#a9dcf2', 50, 105);
 const camera = new THREE.PerspectiveCamera(42, 1, 0.5, 200);
-scene.add(new THREE.HemisphereLight('#e4f2ff', '#5f8f3a', 1.05));
+const HEMI = new THREE.HemisphereLight('#e4f2ff', '#5f8f3a', 1.05); scene.add(HEMI);
 // خورشید با سایه‌ی واقعی؛ جعبه‌ی سایه همراه دوربین می‌رود تا وضوح سایه همیشه بالا بماند
 const sun = new THREE.DirectionalLight('#ffeccc', 2.6), SUN = new THREE.Vector3(-15, 30, 11), SH = 19;
 sun.castShadow = true; sun.shadow.mapSize.set(LOW ? 1024 : 2048, LOW ? 1024 : 2048);
@@ -55,7 +55,18 @@ addEventListener('resize', resize); resize();
 const toonMat = (c, extra = {}) => { const m = new THREE.MeshToonMaterial(Object.assign({ color: c }, extra)); return m; };
 
 const world = new THREE.Group(); scene.add(world);
-const ENVT = initLoot(renderer); buildGarden(world, LOW); initFX(scene);
+const ENVT = initLoot(renderer); initFX(scene);
+// نقشه‌ها: هر کدام یک بار ساخته و نگه داشته می‌شود؛ جابه‌جایی فقط نمایان/پنهان کردن است
+const MAPS = Object.keys(THEMES), MAPG = {}; let CURMAP = null;
+function useMap(k) {
+  if (!THEMES[k]) k = 'bagh'; if (k === CURMAP) return;
+  if (!MAPG[k]) { const g = new THREE.Group(); buildGarden(g, LOW, k); MAPG[k] = g; world.add(g); if (PERF.lite) g.userData.lite?.(); }
+  for (const [n, g] of Object.entries(MAPG)) g.visible = n === k;
+  world.userData = MAPG[k].userData; CURMAP = k;
+  const T = THEMES[k]; scene.background.set(T.sky); scene.fog.color.set(T.fog); HEMI.color.set(T.hemi); HEMI.groundColor.set(T.hemiG); sun.color.set(T.sun);
+}
+const mapOf = seed => MAPS[(seed >>> 3) % MAPS.length];
+useMap(Q.get("map") || "bagh");
 
 // ---------- بارگذاری مدل‌ها ----------
 const ASSET = {}, loader = new GLTFLoader();
@@ -340,16 +351,26 @@ let bannerT = 0, toastT = 0;
 function bump(id) { const el = $(id)?.parentElement; if (!el) return; el.classList.remove('bump'); void el.offsetWidth; el.classList.add('bump'); }
 function banner(t, d, sec = 2.6) { $('bT').textContent = t; $('bD').textContent = d || ''; $('banner').classList.add('on'); bannerT = sec; }
 function toast(t, sec = 1.4) { $('toast').textContent = t; $('toast').classList.add('on'); toastT = sec; }
+// کارت انتخاب قهرمان: رنگ نقش، سطح، سه خانه‌ی «زرین شدن»، نام توان ویژه؛ کارت انتخاب‌شده بالا می‌پرد
+const ROLEC = { rostam: '#c2452f', arash: '#3f9a3a', gordafarid: '#8c4ad0', kaveh: '#e07a1f', zal: '#2aa8a0', jamshid: '#d9a21a' };
+let PICKT = 0;
 function showPick(keys) {
-  const el = $('pick'); el.innerHTML = ''; el.classList.remove('hide');
+  const el = $('pick'); clearTimeout(PICKT); el.innerHTML = ''; el.className = '';
   const me = sim.players[MEI];
   keys.forEach((k, i) => {
-    const h = HEROES[k], have = me.units.map(id => sim.units.get(id)).filter(u => u && u.key === k && !u.gold).length;
-    const c = document.createElement('div'); c.className = 'card';
-    c.innerHTML = `${have === 2 ? '<span class="x3">زرین می‌شود!</span>' : have === 1 ? '<span class="x3">۲ از ۳</span>' : ''}<img src="art/${h.art}" onerror="this.style.visibility='hidden'"><h3>${h.fa}</h3><small>${h.role}</small><div class="bar"><i></i></div>`;
-    c.onpointerdown = e => { e.stopPropagation(); if (NET) NET.pick(i); else sim.choose(me, i); el.classList.add('hide'); sfx('pick'); };
+    const h = HEROES[k], have = me.units.map(id => sim.units.get(id)).filter(u => u && u.key === k && !u.gold).length, lv = (me.lv && me.lv[k]) || 1;
+    const c = document.createElement('div'); c.className = 'card' + (have === 2 ? ' gold' : ''); c.style.setProperty('--rc', ROLEC[k] || '#2a4f8f');
+    c.style.animationDelay = (i * 0.07) + 's'; c.style.setProperty('--rot', ((i - (keys.length - 1) / 2) * 3.5) + 'deg');
+    const pips = [0, 1, 2].map(j => `<i class="${j < have ? 'on' : j === have ? 'nx' : ''}"></i>`).join('');
+    c.innerHTML = `${have === 2 ? '<span class="x3">زرین می‌شود!</span>' : ''}<div class="pv"><img src="art/${h.art}" onerror="this.style.visibility='hidden'"><b class="lvb">${fa(lv)}</b><span class="ab">${h.abFa}</span></div><h3>${h.fa}</h3><small>${h.role}</small><div class="pips">${pips}</div><div class="bar"><i></i></div>`;
+    c.onpointerdown = e => { e.stopPropagation(); if (el.classList.contains('done')) return; if (NET) NET.pick(i); else sim.choose(me, i); pickOut(i); sfx('pick'); };
     el.appendChild(c);
   });
+}
+function pickOut(i) {
+  const el = $('pick'); if (el.classList.contains('hide') || el.classList.contains('done')) return;
+  el.classList.add('done'); [...el.children].forEach((c, j) => c.classList.add(j === i ? 'chosen' : 'out'));
+  PICKT = setTimeout(() => el.classList.add('hide'), 420);
 }
 function rankBoard() {
   const r = sim.rank(), el = $('board'); let h = '';
@@ -392,7 +413,7 @@ function readInput() {
 }
 
 // ---------- حلقه‌ی بازی ----------
-let MEI = 0, NET = null, QUIET = false, CAMSNAP = false;   // جایگاه من در مسابقه (چندنفره: هر جایی) و اتصال شبکه
+let MEI = 0, NET = null, QUIET = false, CAMSNAP = false, SEED0 = 0, SQMAX = 0;   // جایگاه من در مسابقه (چندنفره: هر جایی) و اتصال شبکه
 let paused = false, sim = null, acc = 0, last = 0, camPos = new THREE.Vector3(0, 30, 30), camLook = new THREE.Vector3(), camLead = new THREE.Vector3(), started = false, startKey = 'rostam';
 if (Q.has('hero') && HEROES[Q.get('hero')]) startKey = Q.get('hero');   // آزمون: ?hero=zal&auto
 function clearMatch() {
@@ -406,7 +427,8 @@ function newMatch(mi) {
   clearMatch(); stageOff(); music('battle');
   const mode = MODES[P.mode] && !MODES[P.mode].soon && !MODES[P.mode].online ? MODES[P.mode] : MODES.classic;
   if (mi) { MEI = mi.me; NET = new NetMatch(mi); NET.onEmote = showEmote; sim = new Match(mi.seed, { humans: mi.hu, sec: mi.sec, botLv: mi.botLv }); $('cd').classList.remove('hide'); }   // چندنفره: همه با یک بذر و یک فهرست بازیکن
-  else sim = new Match(Q.has('seed') ? +Q.get('seed') : (Date.now() & 0xffff), { start: startKey, event: Q.get('event') || undefined, allBots: Q.has('auto'), sec: Q.has('auto') ? undefined : mode.sec, mode: Q.get('mode') || (mode.hunt ? 'hunt' : undefined), lv: levels(), botLv: Math.max(1, Math.round(avgLv())) });
+  else sim = new Match(SEED0 = Q.has('seed') ? +Q.get('seed') : (Date.now() & 0xffff), { start: startKey, event: Q.get('event') || undefined, allBots: Q.has('auto'), sec: Q.has('auto') ? undefined : mode.sec, mode: Q.get('mode') || (mode.hunt ? 'hunt' : undefined), lv: levels(), botLv: Math.max(1, Math.round(avgLv())) });
+  useMap(Q.get('map') || mapOf(mi ? mi.seed : SEED0)); SQMAX = 0;   // نقشه از بذر: در چندنفره همه یک نقشه
   for (const u of sim.units.values()) makeUnit(u); for (const pk of sim.pickups) makePickup(pk); for (const ch of sim.chests) makeChest(ch);
   tags.querySelectorAll('.tag').forEach(t => t.remove()); tagEls.length = 0;
   for (const p of sim.players) { const t = document.createElement('div'); t.className = 'tag'; t.style.color = p.color; tags.appendChild(t); tagEls.push(t); }
@@ -418,7 +440,7 @@ function newMatch(mi) {
 const FLY = []; let shakeT = 0, shakeA = 0;
 function shake(a, t) { if (P.shake === false) return; shakeA = Math.max(shakeA, a); shakeT = Math.max(shakeT, t); }
 function nearMe(p, d) { const me = sim.players[MEI]; return (p.x - me.x) ** 2 + (p.z - me.z) ** 2 < d * d; }
-function handleEvents() {
+function handleEvents() { if (started && sim.players[MEI]) SQMAX = Math.max(SQMAX, sim.players[MEI].units.length);
   const me = sim.players[MEI];
   for (const e of sim.ev) {
     switch (e.type) {
@@ -433,7 +455,7 @@ function handleEvents() {
       case 'pick': { const p = PK.get(e.id); if (p) { PK.delete(e.id); p.sh.visible = false; const from = p.g.position.clone(); from.y = p.m.position.y; p.m.position.y = 0; FLY.push({ m: p.g, t: 0, from, pl: sim.players[e.p], gem: p.type === 'gem', mine: e.p === MEI }); } if (e.p === MEI) sfx(e.kind === 'gem' ? 'gem' : 'coin'); break; }
       case 'chest': { const c = CH[e.id]; if (c) { c.openT = 0; c.boom = 0; c.glow.visible = false; } if (e.p === MEI && !me.bot) { sfx('chest'); showPick(e.pick); } break; }
       case 'chestOn': { const c = CH[e.id]; if (c) { c.openT = -1; c.glow.visible = true; c.popT = 0; if (nearMe(c.g.position, 16)) burst(c.g.position.x, 0.8, c.g.position.z, '#fff0b8', 12, 3); } break; }
-      case 'picked': if (e.p === MEI) $('pick').classList.add('hide'); break;
+      case 'picked': if (e.p === MEI) { const c = [...$('pick').children].findIndex(x => x.querySelector('h3')?.textContent === HEROES[e.key]?.fa); pickOut(c); } break;
       case 'merge': { const u = sim.units.get(e.id); const old = VIEW.get(e.id); if (old) { dropView(old); VIEW.delete(e.id); } if (u) { makeUnit(u); ringFx(u.x, u.z, '#ffd35a', 5, 0.8); if (nearMe({ x: u.x, z: u.z }, 18)) { pillar(u.x, u.z); burst(u.x, 1.2, u.z, '#ffd35a', 30, 5); } } if (e.p === MEI) { shake(0.35, 0.25); sfx('merge'); banner(HEROES[e.key].fa + ' زرین شد!', 'سه قهرمان یکسان یکی شدند', 1.8); } break; }
       case 'need': if (toastT <= 0) toast(`برای این صندوقچه ${fa(e.cost)} سکه لازم است`); break;
       case 'full': if (toastT <= 0) toast('گروهت پر است'); break;
@@ -462,6 +484,7 @@ function endMatch(rank) {
     const me = sim.players[MEI], keys = me.units.map(id => sim.units.get(id)?.key).filter(Boolean);
     const rk = sim.hunt ? (sim.hunt.win ? 0 : 7 - Math.min(6, Math.max(0, sim.hunt.wave - 2))) : pos;
     const R = Q.has('auto') ? null : reward(rk, me.gems, keys.length ? keys : [startKey]);
+    const QD = Q.has('auto') ? [] : questTick({ top3: !sim.hunt && pos < 3, win: !sim.hunt && pos === 0, gems: me.gems, kills: me.kills, opened: me.opened, size: SQMAX, start: startKey, wave: sim.hunt ? sim.hunt.wave : 0 });
     $('endList').classList.toggle('hide', !!sim.hunt);
     $('endRew').innerHTML = R ? `<div class="it"><i class="coin2"></i><span dir="ltr">+${fa(R.coins)}</span></div><div class="it" style="animation-delay:.12s"><i class="tro"></i><span dir="ltr">${R.tro >= 0 ? '+' : '−'}${fa(Math.abs(R.tro))}</span></div>` : '';
     $('endCards').innerHTML = R ? Object.entries(R.cards).map(([k, n], i) => `<div class="card2" style="animation-delay:${0.25 + i * 0.1}s"><div style="background-image:url(art/${HEROES[k].art})"></div><b dir="ltr">+${fa(n)}</b></div>`).join('') : '';
@@ -469,6 +492,8 @@ function endMatch(rank) {
     const top = sim.hunt ? [{ id: MEI, key: keys[0] || startKey, gold: false, name: me.name, gems: me.gems, win: sim.hunt.win }]
       : rank.slice(0, 3).map(id => { const p = sim.players[id], k = (p.lastKeys && p.lastKeys[0]) || { key: p.start }; return { id, key: k.key || p.start, gold: !!k.gold, name: p.name, gems: p.gems, color: p.color, win: true }; });
     podiumOn(top, pos);
+    $('endQ').innerHTML = QD.map((x, i) => `<div class="qd" style="animation-delay:${0.5 + i * 0.25}s"><i class="qi"></i><span>مأموریت کامل شد: ${qText(x)}</span></div>`).join('');
+    if (QD.length) setTimeout(() => sfx('upgrade', undefined, undefined, 0.5), 700);
     $('end').classList.add('pod'); $('end').classList.remove('hide');
   }, 1800);
 }
@@ -682,7 +707,7 @@ function botEmote(pid, set) { const p = sim?.players[pid]; if (!p || !p.bot || p
 let VS_T = 0;
 function showVs(net) {
   const el = $('vs'), L = sim.players.map((p, i) => `<div class="vc${p.id === MEI ? ' me' : ''}${p.human && p.id !== MEI ? ' fr' : ''}" style="--c:${p.color};animation-delay:${(i * 0.05).toFixed(2)}s"><i style="background-image:url(${heroArt(HEROES[p.start] ? p.start : 'rostam')})"></i><b>${esc(p.name)}</b></div>`).join('');
-  el.innerHTML = `<h2>${sim.hunt ? 'شکار دیو' : net ? 'نبرد آنلاین' : MODES[P.mode]?.fa || 'نبرد'}</h2><div class="vg">${L}</div><p>${sim.hunt ? 'ده موج دیو؛ زنده بمان' : 'گوهر بیشتر = پیروزی'}</p>`;
+  el.innerHTML = `<h2>${sim.hunt ? 'شکار دیو' : net ? 'نبرد آنلاین' : MODES[P.mode]?.fa || 'نبرد'}</h2><div class="vg">${L}</div><p><b class="vmap">${THEMES[CURMAP].fa}</b>${sim.hunt ? 'ده موج دیو؛ زنده بمان' : 'گوهر بیشتر = پیروزی'}</p>`;
   el.classList.remove('hide', 'out'); VS_T = net ? 0 : 2.3; if (!net) sfx('horn', undefined, undefined, 0.5);
 }
 function vsTick(dt) {
@@ -848,9 +873,9 @@ const heroArt = k => 'art/' + HEROES[k].art;
 function showMenu() {
   music('menu'); $('menu').classList.remove('hide'); stageOn(); renderMenu();
 }
-function hideMenu() { $('menu').classList.add('hide'); for (const id of ['heroes', 'modes', 'set', 'road', 'fr']) $(id).classList.add('hide'); }
+function hideMenu() { $('menu').classList.add('hide'); for (const id of ['heroes', 'modes', 'set', 'road', 'fr', 'qst']) $(id).classList.add('hide'); }
 function renderMenu() {
-  $('mTro').textContent = fa(P.trophies); $('mTroC').classList.toggle('dot', claimable().length > 0); $('mTit').textContent = title(); $('mCoins').textContent = fa(P.coins);
+  $('mTro').textContent = fa(P.trophies); $('mTroC').classList.toggle('dot', claimable().length > 0); { const n = questReady(); $('mQst').classList.toggle('dot', n > 0); $('mQstN').textContent = fa(daily().list.filter(x => x.cl).length) + '/۳'; } $('mTit').textContent = title(); $('mCoins').textContent = fa(P.coins);
   const h = HEROES[P.sel]; $('mName').textContent = h.fa; $('mLv').textContent = fa(P.heroes[P.sel].lv); $('mRole').textContent = h.role;
   $('mMode').textContent = MODES[P.mode].fa + ' ▾';
   const pt = inParty() ? SOC.d.party : null, go = $('mGo');
@@ -879,8 +904,26 @@ function renderHeroes() {
     ${H.cards < NEED_CARDS[H.lv] ? `<div class="row" style="justify-content:center"><span>${fa(NEED_CARDS[H.lv] - H.cards)} کارت دیگر لازم است (از جایزه‌ی نبردها)</span></div>` : P.coins < NEED_COINS[H.lv] ? `<div class="row" style="justify-content:center"><span>${fa(NEED_COINS[H.lv] - P.coins)} سکه‌ی دیگر لازم است</span></div>` : ''}`}`;
   const up = $('hUp'); if (up) up.onclick = () => { if (!upgrade(k)) { sfx('bad', undefined, undefined, 0.5); return; } sfx('upgrade'); pillar(STG.pos.x, STG.pos.z); burst(STG.pos.x, 1.6, STG.pos.z, '#ffd35a', 34, 5); if (STG.v) { play(STG.v, 'win', true); STG.v.once = 1.4; STG.v.land = 0.18; } renderMenu(); renderHeroes(); };
 }
-function openSheet(id) { for (const x of ['heroes', 'modes', 'set', 'road', 'fr']) $(x).classList.toggle('hide', x !== id); document.querySelectorAll('.tabs button').forEach(b => b.classList.toggle('on', b.dataset.t === (id === 'heroes' || id === 'set' || id === 'fr' ? id : 'play'))); if (id === 'fr') { renderSoc(); socPoll(); } if (id === 'heroes') renderHeroes(); if (id === 'modes') renderModes(); }
+function openSheet(id) { for (const x of ['heroes', 'modes', 'set', 'road', 'fr', 'qst']) $(x).classList.toggle('hide', x !== id); document.querySelectorAll('.tabs button').forEach(b => b.classList.toggle('on', b.dataset.t === (id === 'heroes' || id === 'set' || id === 'fr' ? id : 'play'))); if (id === 'fr') { renderSoc(); socPoll(); } if (id === 'heroes') renderHeroes(); if (id === 'modes') renderModes(); }
 function closeSheets() { openSheet(null); }
+// ---------- مأموریت روزانه ----------
+const qText = x => QUESTS[x.k].fa(fa(x.n), x.h ? HEROES[x.h].fa : '');
+function renderQuests() {
+  const q = daily(), l = $('qlist'); l.innerHTML = '';
+  q.list.forEach((x, i) => {
+    const ok = x.got >= x.n, d = document.createElement('div'); d.className = 'rn qn' + (x.cl ? ' got' : ok ? ' ok' : '');
+    d.innerHTML = `<i class="rc qi"></i><div class="rd"><b>${qText(x)}</b><div class="qbar"><i style="width:${Math.min(100, x.got / x.n * 100).toFixed(0)}%"></i><span>${fa(Math.min(x.got, x.n))}/${fa(x.n)}</span></div></div>` +
+      (x.cl ? '<span class="rs">✓</span>' : ok ? `<button class="btn rb">+${fa(QUESTS[x.k].c)}</button>` : `<span class="rs lock"><i class="coin2 qc"></i>${fa(QUESTS[x.k].c)}</span>`);
+    if (ok && !x.cl) d.querySelector('.rb').onclick = () => { const out = questClaim(i); if (!out) return; sfx('coin'); toast(`+${fa(out.coins)} سکه`); renderQuests(); renderMenu(); };
+    l.appendChild(d);
+  });
+  const all = q.list.every(x => x.cl), b = document.createElement('div'); b.className = 'rn qb' + (q.bonus ? ' got' : all ? ' ok' : '');
+  b.innerHTML = `<i class="rc" style="background-image:url(art/chests/noqre.webp)"></i><div class="rd"><b>جایزه‌ی روز: صندوق نقره</b><small>هر سه مأموریت را تمام کن • ۱۰ کارت قهرمان</small></div>` + (q.bonus ? '<span class="rs">✓</span>' : all ? '<button class="btn rb">بگیر</button>' : `<span class="rs lock">${fa(q.list.filter(x => x.cl).length)}/۳</span>`);
+  if (all && !q.bonus) b.querySelector('.rb').onclick = () => { const out = questClaim('bonus'); if (!out) return; sfx('click'); openReward(out); renderQuests(); renderMenu(); };
+  l.appendChild(b);
+  const ms = questLeft(), h = Math.floor(ms / 3600000), m = Math.floor(ms / 60000) % 60;
+  $('qLeft').textContent = `مأموریت‌های تازه تا ${h ? fa(h) + ' ساعت و ' : ''}${fa(m)} دقیقه‌ی دیگر`;
+}
 // ---------- راه افتخار ----------
 function renderRoad() {
   const l = $('rlist'); l.innerHTML = ''; const T = P.trophies;
@@ -947,6 +990,7 @@ function renderModes() {
   $('emoBar').onpointerdown = e => { e.stopPropagation(); const b = e.target.closest('button'); if (b) myEmote(+b.dataset.i); };
   $('emo').onpointerdown = e => { e.stopPropagation(); $('emoBar').classList.toggle('hide'); sfx('click'); };
   $('mMode').onclick = () => openSheet('modes');
+  $('mQst').onclick = () => { sfx('click'); renderQuests(); openSheet('qst'); };
   $('mTroC').onclick = () => { sfx('click'); renderRoad(); openSheet('road'); };
   document.querySelectorAll('.tabs button').forEach(b => b.onclick = () => { sfx('click'); if (b.dataset.t === 'heroes') openSheet('heroes'); else if (b.dataset.t === 'set') { renderSets(); openSheet('set'); } else if (b.dataset.t === 'fr') openSheet('fr'); else closeSheets(); });
   applySets();
@@ -955,8 +999,8 @@ function renderModes() {
   if (Q.has('auto')) newMatch(); else showMenu();
   requestAnimationFrame(frame);
   window.TG = { get sim() { return sim; }, get net() { return NET; }, get soc() { return SOC; }, get MEI() { return MEI; }, get newVer() { return NEWVER; }, VER, scene, camera, VIEW, renderer, P, openSheet, showMenu,
-    freeze(v) { frame.freeze = v; },
+    freeze(v) { frame.freeze = v; }, pick: showPick,
     ff(sec) { if (!sim || NET) return; QUIET = true; for (let i = 0; i < sec * 30 && started; i++) { snapPrev(); sim.step(1 / 30); handleEvents(); } QUIET = false; flushFx(); return sim.t; },   // آزمون: جلو بردن سریع مسابقه
     pause(v) { paused = v; if (!v) last = performance.now(); },
-    back() { if (!$('pick').classList.contains('hide')) { return false; } if (started) return true; if (!$('srch').classList.contains('hide')) { stopSearch(true); return true; } if (['heroes', 'modes', 'set', 'road', 'fr'].some(x => !$(x).classList.contains('hide'))) { closeSheets(); return true; } if (!$('end').classList.contains('hide')) { $('again').onclick(); return true; } return false; } };
+    back() { if (!$('pick').classList.contains('hide')) { return false; } if (started) return true; if (!$('srch').classList.contains('hide')) { stopSearch(true); return true; } if (['heroes', 'modes', 'set', 'road', 'fr', 'qst'].some(x => !$(x).classList.contains('hide'))) { closeSheets(); return true; } if (!$('end').classList.contains('hide')) { $('again').onclick(); return true; } return false; } };
 })();

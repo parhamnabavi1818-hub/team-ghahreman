@@ -7,6 +7,14 @@ import { RULES } from './data.js';
 import { layout, MID, MID2, POOL_R, PAVS, PAV_R } from './layout.js';
 
 const TAU = Math.PI * 2;
+// تم نقشه: همان چیدمان (مانع‌ها و جای صندوقچه‌ها یکی است)، ظاهر متفاوت
+export const THEMES = {
+  bagh: { fa: 'باغ چهارباغ', ground: ['#5cbf38', '#b4e64e', '#2f8f2e'], edge: '#2e7f2a', out: '#4f8a35', tall: 'cypress', blade: ['#6aae3f', '#d8f58e'], tufts: 1, daisy: ['#fffaf0', '#ffe066', '#ff9ec4'], flowers: 1, fly: true,
+    sky: '#9fd6f2', fog: '#a9dcf2', hemi: '#e4f2ff', hemiG: '#5f8f3a', sun: '#ffeccc' },
+  kavir: { fa: 'کاروانسرای کویر', ground: ['#e9bf7c', '#f6dfa8', '#cf9d5c'], edge: '#c08f55', out: '#e2b070', tall: 'palm', blade: ['#9c8a45', '#e8d98e'], tufts: 0.3, daisy: ['#b9a588', '#dccbaa', '#8f7d63'], flowers: 0.22, fly: false,
+    sky: '#b9def0', fog: '#efd6a6', hemi: '#fff1dc', hemiG: '#b8875a', sun: '#ffe0aa' },
+};
+let TH = THEMES.bagh;
 let seed = 7; const rnd = () => ((seed = (seed * 16807) % 2147483647) / 2147483647);
 
 // ---------- نویز نرم (برای ناهمواری شاخ‌وبرگ و رنگ زمین) ----------
@@ -84,6 +92,19 @@ const tileTex = (rep = 1) => canvasTex(256, (g, S) => {
   }
   g.strokeStyle = 'rgba(255,255,255,0.55)'; g.lineWidth = 3; g.strokeRect(1.5, 1.5, S - 3, S - 3);
 }, rep);
+// کاهگل: گچ‌وخاک نرم با رشته‌های کاه و ترک‌های ریز
+const adobeTex = () => canvasTex(256, (g, S) => {
+  g.fillStyle = '#d9a76a'; g.fillRect(0, 0, S, S);
+  for (let i = 0; i < 60; i++) { const x = rnd() * S, y = rnd() * S, r = 10 + rnd() * 30; const gr = g.createRadialGradient(x, y, 0, x, y, r); gr.addColorStop(0, rnd() < 0.5 ? 'rgba(240,200,140,.35)' : 'rgba(170,110,60,.25)'); gr.addColorStop(1, 'rgba(0,0,0,0)'); g.fillStyle = gr; g.fillRect(x - r, y - r, r * 2, r * 2); }
+  for (let i = 0; i < 500; i++) { const x = rnd() * S, y = rnd() * S, a = rnd() * TAU, l = 2 + rnd() * 6; g.strokeStyle = rnd() < 0.6 ? 'rgba(250,225,160,.55)' : 'rgba(120,80,40,.3)'; g.lineWidth = 1; g.beginPath(); g.moveTo(x, y); g.lineTo(x + Math.cos(a) * l, y + Math.sin(a) * l); g.stroke(); }
+  g.strokeStyle = 'rgba(110,70,35,.35)'; g.lineWidth = 1.2; for (let i = 0; i < 7; i++) { let x = rnd() * S, y = rnd() * S; g.beginPath(); g.moveTo(x, y); for (let k = 0; k < 5; k++) { x += (rnd() - 0.5) * 22; y += rnd() * 14; g.lineTo(x, y); } g.stroke(); }
+});
+// ریزنقش شن: دانه‌ها و موج‌های باد
+const sandDetail = () => canvasTex(256, (g, S) => {
+  g.fillStyle = '#ececec'; g.fillRect(0, 0, S, S);
+  for (let i = 0; i < 26; i++) { const y = rnd() * S; g.strokeStyle = 'rgba(150,120,80,.18)'; g.lineWidth = 2; g.beginPath(); for (let x = 0; x <= S; x += 8) g.lineTo(x, y + Math.sin(x * 0.05 + i) * 4); g.stroke(); g.strokeStyle = 'rgba(255,250,235,.4)'; g.beginPath(); for (let x = 0; x <= S; x += 8) g.lineTo(x, y + 2 + Math.sin(x * 0.05 + i) * 4); g.stroke(); }
+  for (let i = 0; i < 1600; i++) { g.fillStyle = rnd() < 0.5 ? 'rgba(120,90,50,.25)' : 'rgba(255,255,245,.45)'; g.fillRect(rnd() * S, rnd() * S, 1.4, 1.4); }
+}, 1);
 // ریزنقش چمن (خاکستری روشن، رنگ اصلی از رنگ رأس زمین می‌آید)
 const grassDetail = () => canvasTex(256, (g, S) => {
   g.fillStyle = '#e9e9e9'; g.fillRect(0, 0, S, S);
@@ -191,6 +212,38 @@ function lampGeo() {
   for (const g of [base, post, cap, ring]) for (const k of Object.keys(g.attributes)) if (!['position', 'normal', 'color'].includes(k)) g.deleteAttribute(k);
   return mergeGeometries([base, post, cap, ring].map(g => g.index ? g.toNonIndexed() : g));
 }
+// نخل خرما: تنه‌ی حلقه‌حلقه‌ی کمی خمیده، تاج برگ‌های آویزان، خوشه‌ی خرما
+function palmGeo(v, H = 4.4) {
+  const bend = (t) => [Math.sin(t * Math.PI * 0.5) * (0.35 + v * 0.15), t * H];
+  const tp = []; for (let i = 0; i <= 18; i++) { const t = i / 18; tp.push(new THREE.Vector2(0.24 - 0.09 * t + (t < 0.08 ? (0.08 - t) * 1.6 : 0), t * H)); }
+  let trunk = smooth(new THREE.LatheGeometry(tp, 9));
+  displace(trunk, p => { const t = p.y / H, [bx] = bend(t), k = 1 + 0.13 * Math.max(0, Math.sin(p.y * 7.5)); p.x = p.x * k + bx; p.z *= k; });
+  paint(trunk, (x, y) => C.set(Math.sin(y * 7.5) > 0.3 ? '#8a6338' : '#6b4a2a').lerp(C2.set('#a98256'), fbm(x * 3, y * 3, 0) * 0.4));
+  const [tx, ty] = bend(1), fr = [];
+  for (let k = 0; k < 10; k++) {
+    const L = 2.2 + rnd() * 0.6, g = new THREE.BoxGeometry(0.46, 0.05, L, 1, 1, 10).translate(0, 0, L / 2), p = g.attributes.position;
+    for (let i = 0; i < p.count; i++) { const t = p.getZ(i) / L; p.setX(i, p.getX(i) * (1 - t * 0.85) * (0.6 + Math.sin(t * Math.PI) * 0.6)); p.setY(i, p.getY(i) + t * 0.5 - t * t * (1.5 + (k % 3) * 0.25)); }
+    g.computeVertexNormals(); g.deleteAttribute('uv');
+    g.rotateX(-0.25 - (k % 2) * 0.2).rotateY(k / 10 * TAU + rnd() * 0.3).translate(tx, ty, 0);
+    paint(g, (x, y, z, nx, ny) => C.set('#2f7a2c').lerp(C2.set('#9ccc4a'), Math.min(1, Math.max(0, ny * 0.5 + 0.3 + (y - ty) * 0.25)))); fr.push(g.toNonIndexed());
+  }
+  const dates = []; for (let i = 0; i < 3; i++) { const a = i / 3 * TAU + v, d = solid(smooth(new THREE.IcosahedronGeometry(0.22, 1)).scale(1, 1.4, 1), i % 2 ? '#c8641e' : '#e08a2a'); d.translate(tx + Math.cos(a) * 0.32, ty - 0.35, Math.sin(a) * 0.32); dates.push(d.toNonIndexed()); }
+  return mergeGeometries([trunk.toNonIndexed(), ...fr, ...dates]);
+}
+// بوته‌ی کویری: توده‌های خاکستری‌سبز کوتاه
+function shrubGeo() {
+  const parts = [];
+  for (const [x, y, z, r] of [[0, 0.45, 0, 0.62], [0.45, 0.35, 0.2, 0.42], [-0.4, 0.38, -0.15, 0.46], [0.05, 0.7, -0.05, 0.4]]) { const b = smooth(new THREE.IcosahedronGeometry(r, 2)); displace(b, p => p.multiplyScalar(1 + (fbm(p.x * 2.4 + x, p.y * 2.4 + y, p.z * 2.4) - 0.5) * 0.55)); b.translate(x, y, z); parts.push(b); }
+  return paint(mergeGeometries(parts), (x, y, z, nx, ny) => C.set('#6f7a46').lerp(C2.set('#b9c07a'), Math.min(1, Math.max(0, y / 1.0 + ny * 0.3))));
+}
+// تپه‌ی شن دوردست
+function duneGeo() { const g = smooth(new THREE.IcosahedronGeometry(1, 3)); displace(g, p => { p.multiplyScalar(1 + (fbm(p.x * 1.3, p.y * 1.3, p.z * 1.3) - 0.5) * 0.25); if (p.y < 0) p.y *= 0.05; }); return paint(g, (x, y, z, nx, ny) => C.set('#d39a58').lerp(C2.set('#f6d8a0'), Math.min(1, Math.max(0, nx * 0.5 + ny * 0.6)))); }
+// بادگیر: برج چهارگوش کاهگلی با شکاف‌های عمودی
+function badgirGeo() {
+  const body = solid(rbox(1.7, 7.2, 1.7, 0.08, 2).translate(0, 3.6, 0), '#d9a76a'), cap = solid(rbox(1.95, 0.3, 1.95, 0.08, 2).translate(0, 7.3, 0), '#e9c28a'), sl = [];
+  for (const [rx] of [[0], [Math.PI / 2], [Math.PI], [-Math.PI / 2]]) for (const ox of [-0.5, 0, 0.5]) { const g = new THREE.BoxGeometry(0.16, 2.0, 0.1).translate(ox, 6.0, 0.86).rotateY(rx); g.deleteAttribute('uv'); sl.push(solid(g, '#4a2e18').toNonIndexed()); }
+  return mergeGeometries([body.toNonIndexed(), cap.toNonIndexed(), ...sl].map(g => { g.deleteAttribute('uv'); return g; }));
+}
 // خمره‌ی سفالی با نوار لعاب فیروزه‌ای
 function jarGeo() {
   const pr = [[0.001, 0], [0.22, 0.02], [0.36, 0.25], [0.45, 0.55], [0.42, 0.8], [0.3, 1.0], [0.2, 1.08], [0.24, 1.16], [0.2, 1.18]];
@@ -205,7 +258,8 @@ function rockGeo() {
 function domeGeo(r) { const pts = []; for (let i = 0; i <= 10; i++) { const t = i / 10, a = t * Math.PI / 2; pts.push(new THREE.Vector2(Math.max(0.001, r * Math.cos(a) * (1 + 0.25 * Math.sin(a * 2))), r * Math.sin(a) * 1.25)); } pts.push(new THREE.Vector2(0.001, r * 1.55)); return smooth(new THREE.LatheGeometry(pts, 14)); }
 
 // ---------- ساخت باغ ----------
-export function buildGarden(world, LOW) {
+export function buildGarden(world, LOW, theme = 'bagh') {
+  TH = THEMES[theme] || THEMES.bagh; const KV = TH.tall === 'palm';
   const Rr = RULES.arenaR, L = layout(), tick = [];
 
   // زمین: رنگ نرم با لکه‌های روشن و تیره، بیرون دیوار تیره‌تر
@@ -213,13 +267,13 @@ export function buildGarden(world, LOW) {
   paint(ground, (x, y, z) => {
     const r = Math.hypot(x, z), n = fbm(x * 0.06, 0, z * 0.06), n2 = fbm(x * 0.2 + 9, 1, z * 0.2);
     // چمن پررنگ با لکه‌های درشت زرد-سبز و سبز تیره
-    C.set('#5cbf38').lerp(C2.set('#b4e64e'), Math.min(1, Math.max(0, (n - 0.33) * 2.4))).lerp(C2.set('#2f8f2e'), Math.min(0.8, Math.max(0, n2 - 0.5) * 2.4));
+    C.set(TH.ground[0]).lerp(C2.set(TH.ground[1]), Math.min(1, Math.max(0, (n - 0.33) * 2.4))).lerp(C2.set(TH.ground[2]), Math.min(0.8, Math.max(0, n2 - 0.5) * 2.4));
     // لبه‌ی تیره‌تر کنار خیابان‌ها تا شکل‌ها خوانا شوند
-    if (r < Rr && !L.onPath(x, z, 0) && L.onPath(x, z, 0.9)) C.lerp(C2.set('#2e7f2a'), 0.45);
-    if (r > Rr + 0.5) C.lerp(C2.set('#4f8a35'), Math.min(1, (r - Rr) / 6));
+    if (r < Rr && !L.onPath(x, z, 0) && L.onPath(x, z, 0.9)) C.lerp(C2.set(TH.edge), 0.45);
+    if (r > Rr + 0.5) C.lerp(C2.set(TH.out), Math.min(1, (r - Rr) / 6));
     return C;
   });
-  const gm = new THREE.Mesh(ground, lam({ vertexColors: true, map: grassDetail() })); gm.material.map.repeat.set(S / 5, S / 5); gm.receiveShadow = true; world.add(gm);
+  const gm = new THREE.Mesh(ground, lam({ vertexColors: true, map: KV ? sandDetail() : grassDetail() })); gm.material.map.repeat.set(S / 5, S / 5); gm.receiveShadow = true; world.add(gm);
 
   // آجرفرش: صلیب چهارباغ، حلقه‌ی میانی و میدان گرد حوض؛ بافت هم‌راستای جهان تا درزها یکی باشند
   const pave = lam({ map: pavingTex() }), worldUV = (g, k = 0.25) => { const p = g.attributes.position, uv = new Float32Array(p.count * 2); for (let i = 0; i < p.count; i++) { uv[i * 2] = p.getX(i) * k; uv[i * 2 + 1] = p.getZ(i) * k; } g.setAttribute('uv', new THREE.BufferAttribute(uv, 2)); return g; };
@@ -276,26 +330,32 @@ export function buildGarden(world, LOW) {
         vec2 f = mod(floor(gl_FragCoord.xy), 2.0); if (f.x == f.y) discard;
       }`);
   };
-  for (let v = 0; v < 3; v++) { const list = L.cypress.filter(c => c.v === v); if (list.length) world.add(inst(cypressGeo(v), folM, list, c => [c.x, 0, c.z, c.k, rnd() * TAU])); }
+  for (let v = 0; v < 3; v++) { const list = L.cypress.filter(c => c.v === v); if (list.length) world.add(inst(KV ? palmGeo(v, 4.0 + v * 0.5) : cypressGeo(v), folM, list, c => [c.x, 0, c.z, c.k, rnd() * TAU])); }
   // ردیف سرو بیرون دیوار
   const NOC = Math.round(72 * Rr / 36), outC = []; for (let i = 0; i < NOC; i++) { const a = i / NOC * TAU; outC.push({ x: Math.cos(a) * (Rr + 3), z: Math.sin(a) * (Rr + 3), k: 1.05 + rnd() * 0.3 }); }
-  world.add(inst(cypressGeo(1), folM, outC, c => [c.x, 0, c.z, c.k, rnd() * TAU], !LOW));
+  world.add(inst(KV ? palmGeo(1, 5) : cypressGeo(1), folM, KV ? outC.filter((c, i) => i % 2) : outC, c => [c.x, 0, c.z, c.k, rnd() * TAU], !LOW));
   // چنارهای بزرگ پشت دیوار (پس‌زمینه‌ی سرسبز)
   for (let v = 0; v < 2; v++) {
     const list = []; const n = Math.round((LOW ? 12 : 22) * Rr / 36); for (let i = v; i < n * 2; i += 2) { const a = i / (n * 2) * TAU + rnd() * 0.08, r = Rr + 7 + rnd() * 5; list.push({ x: Math.cos(a) * r, z: Math.sin(a) * r, k: 0.95 + rnd() * 0.4 }); }
-    world.add(inst(planeTreeGeo(v), folM, list, c => [c.x, 0, c.z, c.k, rnd() * TAU], !LOW));
+    world.add(inst(KV ? palmGeo(v + 1, 6.5) : planeTreeGeo(v), folM, KV ? list.filter((c, i) => i % 3 === 0) : list, c => [c.x, 0, c.z, c.k, rnd() * TAU], !LOW));
   }
-  world.add(inst(bushGeo(), folM, L.bushes, b => [b.x, 0, b.z, b.k, b.ry]));
+  if (KV) {   // تپه‌های شن و بادگیرهای پشت دیوار
+    const du = []; for (let i = 0; i < 26; i++) { const a = i / 26 * TAU + rnd() * 0.2, r = Rr + 16 + rnd() * 14; du.push({ x: Math.cos(a) * r, z: Math.sin(a) * r, s: 7 + rnd() * 6, h: 2.2 + rnd() * 2.6, ry: rnd() * TAU }); }
+    world.add(inst(duneGeo(), lam({ vertexColors: true }), du, d => [d.x, -0.2, d.z, d.s, d.ry, d.h], false));
+    const bg = []; for (let i = 0; i < 4; i++) for (const o of [-0.17, 0.17]) { const a = i * Math.PI / 2 + Math.PI / 4 + o; bg.push({ x: Math.cos(a) * (Rr + 5.5), z: Math.sin(a) * (Rr + 5.5), ry: -a, k: 0.9 + rnd() * 0.3 }); }
+    world.add(inst(badgirGeo(), lam({ vertexColors: true }), bg, b => [b.x, 0, b.z, b.k, b.ry], !LOW));
+  }
+  world.add(inst(KV ? shrubGeo() : bushGeo(), folM, L.bushes, b => [b.x, 0, b.z, b.k, b.ry]));
   world.add(inst(jarGeo(), lam({ vertexColors: true }), L.jars, j => [j.x, 0, j.z, j.k, j.ry]));
   world.add(inst(rockGeo(), lam({ vertexColors: true }), L.rocks, r => [r.x, 0.1, r.z, r.k, r.ry]));
 
   // باغچه‌های لاله: پرچین لبه‌گرد، خاک و گل‌ها
   if (L.beds.length) {
     const hedgeG = mergeGeometries([rbox(4.2, 0.55, 0.42, 0.18).translate(0, 0, 0.95), rbox(4.2, 0.55, 0.42, 0.18).translate(0, 0, -0.95), rbox(0.42, 0.55, 1.5, 0.18).translate(1.9, 0, 0), rbox(0.42, 0.55, 1.5, 0.18).translate(-1.9, 0, 0)].map(g => g.toNonIndexed()));
-    paint(hedgeG, (x, y, z, nx, ny) => C.set('#2f7030').lerp(C2.set('#62a843'), Math.max(0, ny) * 0.7 + fbm(x * 3, y * 3, z * 3) * 0.3));
+    paint(hedgeG, (x, y, z, nx, ny) => KV ? C.set('#b98552').lerp(C2.set('#e8c08a'), Math.max(0, ny) * 0.7 + fbm(x * 3, y * 3, z * 3) * 0.3) : C.set('#2f7030').lerp(C2.set('#62a843'), Math.max(0, ny) * 0.7 + fbm(x * 3, y * 3, z * 3) * 0.3));
     world.add(inst(hedgeG, folM, L.beds, b => [b.x, 0.27, b.z, 1, b.a]));
     world.add(inst(solid(rbox(3.5, 0.3, 1.55, 0.1, 2), '#6e4526'), lam({ vertexColors: true }), L.beds, b => [b.x, 0.12, b.z, 1, b.a], false));
-    const fl = [], cols = ['#e8343a', '#ffcf3a', '#fff3e6', '#e8343a', '#ff7fae', '#b04ad8'];
+    const fl = [], cols = KV ? ['#e8436a', '#ff7fa8', '#d81e4a', '#ffb3c8', '#f25c8a'] : ['#e8343a', '#ffcf3a', '#fff3e6', '#e8343a', '#ff7fae', '#b04ad8'];
     L.beds.forEach((b, i) => { const ca = Math.cos(b.a), sa = Math.sin(b.a); for (let k = 0; k < 34; k++) { const lx = (rnd() - 0.5) * 3.1, lz = (rnd() - 0.5) * 1.2; fl.push({ x: b.x + lx * ca + lz * sa, z: b.z - lx * sa + lz * ca, c: cols[(k + i) % cols.length], s: 0.85 + rnd() * 0.35 }); } });
     const cupG = new THREE.LatheGeometry([[0.001, 0], [0.09, 0.03], [0.12, 0.12], [0.1, 0.22], [0.06, 0.26]].map(([r, y]) => new THREE.Vector2(r, y)), 7).translate(0, 0.38, 0);
     const stemG = solid(mergeGeometries([new THREE.CylinderGeometry(0.018, 0.02, 0.4, 4).translate(0, 0.2, 0), new THREE.SphereGeometry(0.1, 5, 3).scale(0.45, 1.3, 0.2).translate(0.05, 0.14, 0)].map(g => { g.deleteAttribute('uv'); return g.toNonIndexed(); })), '#3f8a35');
@@ -305,12 +365,12 @@ export function buildGarden(world, LOW) {
 
   // علف‌های لرزان و گل‌های ریز چمن
   const tufts = [], daisies = [], free = (x, z) => !L.onPath(x, z, 0.25) && Math.hypot(x, z) > POOL_R + 2.6 && L.beds.every(b => (b.x - x) ** 2 + (b.z - z) ** 2 > 7);
-  for (let i = 0; tufts.length < (LOW ? 900 : 2300) && i < 20000; i++) { const a = rnd() * TAU, r = Math.sqrt(rnd()) * (Rr + 2), x = Math.cos(a) * r, z = Math.sin(a) * r; if (free(x, z)) tufts.push({ x, z, s: 0.6 + rnd() * 0.7 }); }
-  for (let i = 0; daisies.length < (LOW ? 380 : 950) && i < 20000; i++) { const a = rnd() * TAU, r = Math.sqrt(rnd()) * Rr, x = Math.cos(a) * r, z = Math.sin(a) * r; if (free(x, z)) daisies.push({ x, z, c: rnd() < 0.7 ? '#fffaf0' : rnd() < 0.5 ? '#ffe066' : '#ff9ec4' }); }
+  for (let i = 0; tufts.length < (LOW ? 900 : 2300) * TH.tufts && i < 20000; i++) { const a = rnd() * TAU, r = Math.sqrt(rnd()) * (Rr + 2), x = Math.cos(a) * r, z = Math.sin(a) * r; if (free(x, z)) tufts.push({ x, z, s: 0.6 + rnd() * 0.7 }); }
+  for (let i = 0; daisies.length < (LOW ? 380 : 950) && i < 20000; i++) { const a = rnd() * TAU, r = Math.sqrt(rnd()) * Rr, x = Math.cos(a) * r, z = Math.sin(a) * r; if (free(x, z)) daisies.push({ x, z, c: rnd() < 0.7 ? TH.daisy[0] : rnd() < 0.5 ? TH.daisy[1] : TH.daisy[2] }); }
   const blades = []; for (let k = 0; k < 5; k++) { const a = k / 5 * TAU + rnd(), h = 0.22 + rnd() * 0.16, lx = Math.cos(a) * 0.07, lz = Math.sin(a) * 0.07, px = -Math.sin(a) * 0.06, pz = Math.cos(a) * 0.06; blades.push(lx - px, 0, lz - pz, lx + px, 0, lz + pz, lx * 2.4, h, lz * 2.4); }
   const bladeG = new THREE.BufferGeometry(); bladeG.setAttribute('position', new THREE.Float32BufferAttribute(blades, 3)); bladeG.computeVertexNormals();
   { const n = bladeG.attributes.normal; for (let i = 0; i < n.count; i++) n.setXYZ(i, 0, 1, 0); }   // نور یکنواخت مثل چمن، بدون سیاهی پشت تیغه
-  paint(bladeG, (x, y) => C.set('#6aae3f').lerp(C2.set('#d8f58e'), y / 0.38));
+  paint(bladeG, (x, y) => C.set(TH.blade[0]).lerp(C2.set(TH.blade[1]), y / 0.38));
   const bladeM = lam({ vertexColors: true, side: THREE.DoubleSide }), sway = { value: 0 };
   bladeM.onBeforeCompile = sh => { sh.uniforms.uT = sway; sh.vertexShader = 'uniform float uT;\n' + sh.vertexShader.replace('#include <begin_vertex>', '#include <begin_vertex>\n vec4 ip = instanceMatrix[3]; transformed.x += sin(uT * 1.8 + ip.x * 0.35 + ip.z * 0.2) * 0.09 * position.y / 0.5; transformed.z += cos(uT * 1.5 + ip.z * 0.3) * 0.05 * position.y / 0.5;'); };
   tick.push(t => sway.value = t);
@@ -319,8 +379,8 @@ export function buildGarden(world, LOW) {
 
   // دسته‌گل‌های رنگی روی چمن (گل پنج‌پر + برگ زیرش)
   {
-    const heads = [], leaves = [], pal = ['#ff4f7a', '#ffd23a', '#ffffff', '#ff7a2f', '#c25cff', '#ff9ec4'];
-    for (let i = 0, c = 0; c < (LOW ? 70 : 150) && i < 4000; i++) {
+    const heads = [], leaves = [], pal = KV ? ['#c25cff', '#ffd23a', '#ff7a2f'] : ['#ff4f7a', '#ffd23a', '#ffffff', '#ff7a2f', '#c25cff', '#ff9ec4'];
+    for (let i = 0, c = 0; c < (LOW ? 70 : 150) * TH.flowers && i < 4000; i++) {
       const a = rnd() * TAU, r = Math.sqrt(rnd()) * (Rr - 1.5), x = Math.cos(a) * r, z = Math.sin(a) * r; if (!free(x, z) || L.onPath(x, z, 0.8)) continue; c++;
       const col = pal[c % pal.length], n = 5 + (rnd() * 6 | 0);
       for (let k = 0; k < n; k++) { const q = rnd() * TAU, d = Math.sqrt(rnd()) * 0.55, fx = x + Math.cos(q) * d, fz = z + Math.sin(q) * d; heads.push({ x: fx, z: fz, c: col, s: 0.8 + rnd() * 0.5 }); leaves.push({ x: fx, z: fz, s: 0.9 + rnd() * 0.5 }); }
@@ -335,7 +395,7 @@ export function buildGarden(world, LOW) {
   }
 
   // دیوار آجری با سرپوش سنگی و ستون‌های گنبددار، چهار ایوان کاشی‌کاری
-  const bT = brickTex(); bT.repeat.set(1.5, 0.7);
+  const bT = KV ? adobeTex() : brickTex(); bT.repeat.set(1.5, 0.7);
   const wallM = lam({ map: bT }), capM = lam({ color: '#efe3c6' }), domeM = lam({ color: '#2fb7b0' }), tileM = lam({ map: tileTex(1) });
   const segs = [], pills = [], wn = Math.round(104 * Rr / 36);
   for (let i = 0; i < wn; i++) { const a = i / wn * TAU; if (Math.abs(Math.sin(a * 2)) < 0.25) continue; (i % 6 === 0 ? pills : segs).push({ a }); }
@@ -404,9 +464,9 @@ export function buildGarden(world, LOW) {
     world.add(new THREE.Points(pg2, gm2)); tick.push(t => gm2.opacity = 0.62 + Math.sin(t * 3.1) * 0.06 + Math.sin(t * 7.3) * 0.04);
   }
   // ---------- باغ انار ----------
-  if (L.poms.length) world.add(inst(pomTreeGeo(), folM, L.poms, p => [p.x, 0, p.z, p.k, p.ry]));
+  if (L.poms.length) world.add(inst(KV ? palmGeo(2, 3.2) : pomTreeGeo(), folM, L.poms, p => [p.x, 0, p.z, p.k * (KV ? 0.9 : 1), p.ry]));
   // ---------- پروانه‌ها روی گل‌ها: بال‌زدن و پرواز آرام ----------
-  if (!LOW) {
+  if (!LOW && TH.fly) {
     const wing = new THREE.BufferGeometry(); wing.setAttribute('position', new THREE.Float32BufferAttribute([0, 0, 0, 0.16, 0, 0.1, 0.13, 0, -0.08, 0, 0, 0, -0.16, 0, 0.1, -0.13, 0, -0.08], 3)); wing.computeVertexNormals();
     const NB = 26, bf = new THREE.InstancedMesh(wing, new THREE.MeshBasicMaterial({ side: THREE.DoubleSide }), NB), pal = ['#ff9a2a', '#ffffff', '#6ec8ff', '#ffd23a', '#ff6fae'], B = [];
     for (let i = 0; i < NB; i++) { const a = rnd() * TAU, r = 8 + rnd() * (Rr - 12); B.push({ x: Math.cos(a) * r, z: Math.sin(a) * r, ph: rnd() * 10, sp: 0.4 + rnd() * 0.4, R: 1.5 + rnd() * 2.5 }); bf.setColorAt(i, C.set(pal[i % pal.length])); }
