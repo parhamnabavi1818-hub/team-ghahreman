@@ -11,7 +11,7 @@ import { toon, toonify, addRim, addTeamRim, addOutline } from './style3d.js';
 import { attachProp } from './props.js';
 import { buildClips } from './motion.js';
 import { initLoot, makeLoot, teamRingTex } from './loot.js';
-import { P, save, MODES, NEED_CARDS, NEED_COINS, canUp, upgrade, isMax, levels, avgLv, mul, reward } from './profile.js';
+import { P, save, MODES, NEED_CARDS, NEED_COINS, canUp, upgrade, isMax, levels, avgLv, mul, reward, ROAD, CHEST_FA, title, claimed, claimable, claim } from './profile.js';
 import { POOL_R } from './layout.js';
 import { play as sound, music, setOn } from './audio.js';
 
@@ -603,9 +603,9 @@ const heroArt = k => 'art/' + HEROES[k].art;
 function showMenu() {
   music('menu'); $('menu').classList.remove('hide'); stageOn(); renderMenu();
 }
-function hideMenu() { $('menu').classList.add('hide'); for (const id of ['heroes', 'modes', 'set']) $(id).classList.add('hide'); }
+function hideMenu() { $('menu').classList.add('hide'); for (const id of ['heroes', 'modes', 'set', 'road']) $(id).classList.add('hide'); }
 function renderMenu() {
-  $('mTro').textContent = fa(P.trophies); $('mCoins').textContent = fa(P.coins);
+  $('mTro').textContent = fa(P.trophies); $('mTroC').classList.toggle('dot', claimable().length > 0); $('mTit').textContent = title(); $('mCoins').textContent = fa(P.coins);
   const h = HEROES[P.sel]; $('mName').textContent = h.fa; $('mLv').textContent = fa(P.heroes[P.sel].lv); $('mRole').textContent = h.role;
   $('mMode').textContent = MODES[P.mode].fa + ' ▾';
   const ro = $('roster'); ro.innerHTML = '';
@@ -630,8 +630,41 @@ function renderHeroes() {
     ${H.cards < NEED_CARDS[H.lv] ? `<div class="row" style="justify-content:center"><span>${fa(NEED_CARDS[H.lv] - H.cards)} کارت دیگر لازم است (از جایزه‌ی نبردها)</span></div>` : P.coins < NEED_COINS[H.lv] ? `<div class="row" style="justify-content:center"><span>${fa(NEED_COINS[H.lv] - P.coins)} سکه‌ی دیگر لازم است</span></div>` : ''}`}`;
   const up = $('hUp'); if (up) up.onclick = () => { if (!upgrade(k)) { sfx('bad', undefined, undefined, 0.5); return; } sfx('upgrade'); pillar(STG.pos.x, STG.pos.z); burst(STG.pos.x, 1.6, STG.pos.z, '#ffd35a', 34, 5); if (STG.v) { play(STG.v, 'win', true); STG.v.once = 1.4; STG.v.land = 0.18; } renderMenu(); renderHeroes(); };
 }
-function openSheet(id) { for (const x of ['heroes', 'modes', 'set']) $(x).classList.toggle('hide', x !== id); document.querySelectorAll('.tabs button').forEach(b => b.classList.toggle('on', b.dataset.t === (id === 'heroes' || id === 'set' ? id : 'play'))); if (id === 'heroes') renderHeroes(); if (id === 'modes') renderModes(); }
+function openSheet(id) { for (const x of ['heroes', 'modes', 'set', 'road']) $(x).classList.toggle('hide', x !== id); document.querySelectorAll('.tabs button').forEach(b => b.classList.toggle('on', b.dataset.t === (id === 'heroes' || id === 'set' ? id : 'play'))); if (id === 'heroes') renderHeroes(); if (id === 'modes') renderModes(); }
 function closeSheets() { openSheet(null); }
+// ---------- راه افتخار ----------
+function renderRoad() {
+  const l = $('rlist'); l.innerHTML = ''; const T = P.trophies;
+  $('rTitle').textContent = title() + ' • ' + fa(T) + ' جام';
+  ROAD.forEach((r, i) => {
+    const prev = i ? ROAD[i - 1].t : 0, fill = Math.max(0, Math.min(1, (T - prev) / (r.t - prev))), got = claimed(i), ok = T >= r.t;
+    const d = document.createElement('div'); d.className = 'rn' + (got ? ' got' : ok ? ' ok' : '');
+    const ic = r.chest ? `<i class="rc" style="background-image:url(art/chests/${r.chest}.webp)"></i>` : '<i class="rc coin2"></i>';
+    d.innerHTML = `<div class="rail"><i style="height:${(fill * 100).toFixed(0)}%"></i></div><div class="rt"><i class="tro"></i>${fa(r.t)}</div>${ic}<div class="rd"><b>${r.chest ? CHEST_FA[r.chest] : fa(r.coins) + ' سکه'}</b><small>${r.chest ? fa(r.cards) + ' کارت قهرمان' : 'برای ارتقای قهرمان‌ها'}</small></div>` +
+      (got ? '<span class="rs">✓</span>' : ok ? '<button class="btn rb">بگیر</button>' : `<span class="rs lock">${fa(r.t - T)}</span>`);
+    if (ok && !got) d.querySelector('.rb').onclick = () => { const out = claim(i); if (!out) return; sfx('click'); openReward(out); renderRoad(); renderMenu(); };
+    l.appendChild(d);
+  });
+  const cur = l.querySelector('.ok') || [...l.children].find(c => !c.classList.contains('got')); if (cur) setTimeout(() => cur.scrollIntoView({ block: 'center' }), 50);
+}
+// پنجره‌ی باز شدن صندوق: تکان، درخشش، رو شدن کارت‌ها یکی‌یکی
+function openReward(out) {
+  const o = $('open'), box = $('oBox'), list = $('oCards'); list.innerHTML = ''; $('oGo').classList.add('hide'); o.classList.remove('hide');
+  box.className = 'obox' + (out.chest ? '' : ' coins'); box.style.backgroundImage = out.chest ? `url(art/chests/${out.chest}.webp)` : '';
+  $('oT').textContent = out.chest ? CHEST_FA[out.chest] : 'سکه'; let opened = false;
+  const reveal = () => {
+    if (opened) return; opened = true; box.classList.add('shake'); sfx('chest');
+    setTimeout(() => {
+      box.classList.add('boom'); sfx('upgrade');
+      const items = []; if (out.coins) items.push(`<div class="oc coin"><i class="coin2"></i><b dir="ltr">+${fa(out.coins)}</b></div>`);
+      for (const [k, n] of Object.entries(out.cards)) items.push(`<div class="oc"><div style="background-image:url(${heroArt(k)})"></div><span>${HEROES[k].fa}</span><b dir="ltr">+${fa(n)}</b></div>`);
+      items.forEach((h, i) => setTimeout(() => { list.insertAdjacentHTML('beforeend', h); sfx('pick', undefined, undefined, 0.6); }, 250 + i * 220));
+      setTimeout(() => $('oGo').classList.remove('hide'), 400 + items.length * 220);
+    }, 650);
+  };
+  box.onclick = reveal; setTimeout(reveal, 900);
+  $('oGo').onclick = () => { o.classList.add('hide'); sfx('click'); };
+}
 // تنظیمات: موسیقی، صدا، لرزش صفحه — ذخیره در پروفایل
 const SETS = [['mus', 'موسیقی', 'آهنگ دستگاه شور در منو و نبرد'], ['sfx', 'صداها', 'ضربه، سکه، کرنا و…'], ['shake', 'لرزش دوربین', 'تکان صفحه در ضربه‌های سنگین']];
 const setv = k => P[k] !== false;
@@ -652,6 +685,7 @@ function renderModes() {
   if (!Q.has('hero')) startKey = P.sel;
   $('mGo').onclick = () => { sfx('horn', undefined, undefined, 0.7); hideMenu(); startKey = P.sel; newMatch(); };
   $('mMode').onclick = () => openSheet('modes');
+  $('mTroC').onclick = () => { sfx('click'); renderRoad(); openSheet('road'); };
   document.querySelectorAll('.tabs button').forEach(b => b.onclick = () => { sfx('click'); if (b.dataset.t === 'heroes') openSheet('heroes'); else if (b.dataset.t === 'set') { renderSets(); openSheet('set'); } else closeSheets(); });
   applySets();
   document.querySelectorAll('[data-close]').forEach(b => b.onclick = closeSheets);
