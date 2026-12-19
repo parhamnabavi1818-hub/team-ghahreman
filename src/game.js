@@ -44,7 +44,7 @@ const camera = new THREE.PerspectiveCamera(42, 1, 0.5, 200);
 const HEMI = new THREE.HemisphereLight('#e4f2ff', '#5f8f3a', 1.05); scene.add(HEMI);
 // خورشید با سایه‌ی واقعی؛ جعبه‌ی سایه همراه دوربین می‌رود تا وضوح سایه همیشه بالا بماند
 const sun = new THREE.DirectionalLight('#ffeccc', 2.6), SUN = new THREE.Vector3(-15, 30, 11), SH = 19;
-sun.castShadow = true; sun.shadow.mapSize.set(LOW ? 1024 : 2048, LOW ? 1024 : 2048);
+sun.castShadow = true; sun.shadow.camera.layers.enable(1); sun.shadow.mapSize.set(LOW ? 1024 : 2048, LOW ? 1024 : 2048);
 Object.assign(sun.shadow.camera, { left: -SH, right: SH, top: SH, bottom: -SH, near: 1, far: 90 }); sun.shadow.camera.updateProjectionMatrix();
 sun.shadow.bias = -0.0005; sun.shadow.normalBias = 0.035; scene.add(sun, sun.target);
 function placeSun(x, z) { const st = SH * 2 / sun.shadow.mapSize.x; x = Math.round(x / st) * st; z = Math.round(z / st) * st; sun.target.position.set(x, 0, z); sun.position.set(x + SUN.x, SUN.y, z + SUN.z); }
@@ -107,6 +107,63 @@ function modelSize(k) {
 function fitModel(o, k, h) { const S = modelSize(k), f = h / S.h; o.scale.multiplyScalar(f); o.position.y = -S.minY * f; }
 function fitHeight(o, h) { const b = new THREE.Box3().setFromObject(o), sz = b.max.y - b.min.y || 1, k = h / sz; o.scale.multiplyScalar(k); o.position.y -= b.min.y * k; return k; }
 
+// ---------- دیو سپید روی بدنه‌ی جایگزین: پوست سنگی تیره، دهان سرخ، شاخ‌های خمیده، بازوبند زرین ----------
+const DIVC = `vec3 divC(vec3 c){ float mx = max(c.r, max(c.g, c.b)); vec3 n = c / max(mx, 1e-4);
+  float cool = clamp((0.72 - n.r) * 3.5, 0.0, 1.0) * step(n.g, n.b * 1.2); c = mix(c, vec3(0.30, 0.25, 0.36) * mx * 1.25, cool);
+  float pk = clamp((n.r - n.g - 0.3) * 4.0, 0.0, 1.0) * step(n.g * 0.9, n.b) * step(0.9, n.r); c = mix(c, vec3(0.55, 0.05, 0.07) * mx, pk * 0.9); return c; }\n`;
+function hornGeo() {
+  const L = 1, g = new THREE.ConeGeometry(0.17, L, 14, 16, true).translate(0, L / 2, 0), p = g.attributes.position, phi = 1.5, R = L / phi, col = [];
+  for (let i = 0; i < p.count; i++) {
+    const x = p.getX(i), y = p.getY(i), z = p.getZ(i), t = y / L, a = t * phi;
+    p.setXYZ(i, R * (1 - Math.cos(a)) + x * Math.cos(a), R * Math.sin(a) - x * Math.sin(a), z);
+    const ring = 0.5 + 0.5 * Math.cos(t * 40), c = new THREE.Color('#efe6cf').lerp(new THREE.Color('#3a2a22'), Math.pow(t, 2.2) * 0.9).multiplyScalar(1 - ring * 0.12 * (1 - t));
+    col.push(c.r, c.g, c.b);
+  }
+  g.setAttribute('color', new THREE.Float32BufferAttribute(col, 3)); g.computeVertexNormals(); return g;
+}
+let HORN = null;
+function divify(body, mats, h) {
+  for (const m of mats) {
+    const prev = m.onBeforeCompile, pk = m.customProgramCacheKey;
+    m.onBeforeCompile = (sh, r) => { prev(sh, r); sh.fragmentShader = DIVC + sh.fragmentShader.replace('#include <color_fragment>', '#include <color_fragment>\ndiffuseColor.rgb = divC(diffuseColor.rgb);').replace('#include <emissivemap_fragment>', '#include <emissivemap_fragment>\ntotalEmissiveRadiance = divC(totalEmissiveRadiance) * 0.7;'); };
+    m.customProgramCacheKey = () => pk() + 'div'; m.needsUpdate = true;
+  }
+  body.updateMatrixWorld(true);
+  const bone = n => { let b = null; body.traverse(o => { if (!b && o.isBone && o.name === n) b = o; }); return b; };
+  const head = bone('Head'); if (!head) return;
+  const wp = o => o.getWorldPosition(new THREE.Vector3()), hp = wp(head), top = h, hs = Math.max(0.3, top - hp.y);
+  const hm = new THREE.MeshToonMaterial({ vertexColors: true, side: THREE.DoubleSide }); addRim(hm);
+  HORN = HORN || hornGeo();
+  for (const sd of [-1, 1]) {
+    const g = new THREE.Mesh(HORN, hm); g.castShadow = true; g.frustumCulled = false;
+    g.scale.set(-sd * hs * 0.95, hs * 0.95, hs * 0.95); g.rotation.set(-0.28, 0, -sd * 1.05);
+    g.position.set(hp.x + sd * hs * 0.42, hp.y + hs * 0.62, hp.z - hs * 0.05);
+    g.updateMatrixWorld(true); head.attach(g);
+  }
+  const gold = new THREE.MeshToonMaterial({ color: '#ffc43a', emissive: '#6a4200', emissiveIntensity: 0.35 }); addRim(gold);
+  for (const sd of ['L', 'R']) {
+    const la = bone('LowerArm' + sd) || bone('LowerArm.' + sd), fi = bone('Middle1' + sd) || bone('Middle1.' + sd); if (!la || !fi) continue;
+    const a = wp(la), b = wp(fi), d = b.clone().sub(a), len = d.length(); d.normalize();
+    const cuff = new THREE.Mesh(new THREE.TorusGeometry(len * 0.4, len * 0.1, 10, 22), gold); cuff.castShadow = true; cuff.frustumCulled = false;
+    cuff.position.copy(a).addScaledVector(d, len * 0.55); cuff.quaternion.setFromUnitVectors(new THREE.Vector3(0, 0, 1), d);
+    cuff.updateMatrixWorld(true); la.attach(cuff);
+  }
+}
+// سایه‌ی ارزان: نسخه‌ی ساده‌ی هر قهرمان (۵ هزار مثلث، همان اسکلت) فقط در گذر سایه کشیده می‌شود؛ مدل کامل سایه نمی‌اندازد
+const PROXY_M = new THREE.MeshBasicMaterial({ colorWrite: false, depthWrite: false });
+function useProxy(body) {
+  let px = null; body.traverse(o => { if (o.name === 'shadowProxy' && o.isMesh) px = o; });
+  if (!px) return false;
+  px.userData.proxy = true; px.material = PROXY_M; px.layers.set(1); px.castShadow = true; px.receiveShadow = false; px.frustumCulled = false;
+  const g = px.geometry;
+  if (!g.userData.infl) {   // نسخه‌ی ساده کمی درون رویه‌ی اصلی می‌نشیند؛ اندکی پف می‌کند تا دورخط پیدا بماند
+    g.computeVertexNormals(); g.computeBoundingBox(); const d = (g.boundingBox.max.y - g.boundingBox.min.y) * 0.006, p = g.attributes.position, n = g.attributes.normal;
+    for (let i = 0; i < p.count; i++) p.setXYZ(i, p.getX(i) + n.getX(i) * d, p.getY(i) + n.getY(i) * d, p.getZ(i) + n.getZ(i) * d);
+    p.needsUpdate = true; g.userData.infl = 1;
+  }
+  body.traverse(o => { if (o.isSkinnedMesh && o !== px) o.userData.noOutline = true; });   // دورخط هم از نسخه‌ی ساده
+  return true;
+}
 // ---------- نمایش یگان‌ها ----------
 const VIEW = new Map();   // id → {root, mixer, acts, cur, ...}
 const blobG = new THREE.CircleGeometry(0.55, 16), blobM = new THREE.MeshBasicMaterial({ color: '#1a2a10', transparent: true, opacity: 0.16, depthWrite: false });
@@ -115,11 +172,13 @@ function makeUnit(u) {
   const isHero = u.kind === 'hero', info = isHero ? HEROES[u.key] : FOES[u.key], mk = ASSET[info.model] ? info.model : info.fb, src = ASSET[mk];
   const root = new THREE.Group();
   let body;
-  if (src) { body = SkeletonUtils.clone(src.scene); if (info.prop && /_chibi$/.test(mk)) attachProp(body, info.prop); }
+  let PX = false;
+  if (src) { body = SkeletonUtils.clone(src.scene); if (info.prop && /_chibi$/.test(mk)) attachProp(body, info.prop); PX = useProxy(body); }
   else { body = new THREE.Mesh(new THREE.CapsuleGeometry(0.35, 0.8, 4, 8), toonMat(isHero ? '#d98a2b' : '#7fa33a')); body.position.y = 0.75; }
   const p = isHero ? sim.players[u.owner] : null, rimCol = isHero ? (u.gold ? '#ffd35a' : (info.tint || p.color)) : null;
-  const mats = []; body.traverse(o => { if (!o.isMesh) return; o.frustumCulled = false; o.castShadow = true; o.receiveShadow = false; o.material = unitMat(o.material, mk + '|' + rimCol + '|' + !!u.gold, rimCol, u.gold); mats.push(o.material); });
+  const mats = []; body.traverse(o => { if (!o.isMesh || o.userData.proxy) return; o.frustumCulled = false; o.castShadow = !PX || !!o.userData.prop; o.receiveShadow = false; o.material = unitMat(o.material, mk + '|' + rimCol + '|' + !!u.gold, rimCol, u.gold); mats.push(o.material); });
   const h = info.h * VIS * (u.gold ? GOLD.scale : 1); if (src) fitModel(body, mk, h);
+  if (u.key === 'divSepid' && mk === 'yeti') divify(body, mats, h);
   if (!LOW && (isHero || /_chibi$/.test(mk))) addOutline(body, 0.0028, isHero ? '#1a0e06' : '#1a0830');
   root.add(body);
   const blob = new THREE.Mesh(blobG, blobM); blob.rotation.x = -Math.PI / 2; blob.position.y = 0.03; blob.scale.setScalar(h / 1.5); root.add(blob);
@@ -645,8 +704,8 @@ const STG = { on: false, v: null, key: null, t: 0, pos: new THREE.Vector3(0, 0, 
 // یک قهرمان نمایشی (سکو، هم‌گروهی‌ها، سکوی پایان)
 function showModel(key, k = 1) {
   const info = HEROES[key] || HEROES.rostam, src = ASSET[info.model]; if (!src) return null;
-  const root = new THREE.Group(), body = SkeletonUtils.clone(src.scene); if (info.prop) attachProp(body, info.prop);
-  body.traverse(o => { if (!o.isMesh) return; o.frustumCulled = false; o.castShadow = true; o.material = unitMat(o.material, info.model + '|stage', '#ffe9a0', false); });
+  const root = new THREE.Group(), body = SkeletonUtils.clone(src.scene); if (info.prop) attachProp(body, info.prop); const PX = useProxy(body);
+  body.traverse(o => { if (!o.isMesh || o.userData.proxy) return; o.frustumCulled = false; o.castShadow = !PX || !!o.userData.prop; o.material = unitMat(o.material, info.model + '|stage', '#ffe9a0', false); });
   const h = info.h * VIS * 1.05 * k; fitModel(body, info.model, h); if (!LOW) addOutline(body, 0.0028, '#1a0e06');
   root.add(body);
   const mixer = new THREE.AnimationMixer(body), acts = {}; for (const c of src.animations || []) acts[c.name] = mixer.clipAction(c);
