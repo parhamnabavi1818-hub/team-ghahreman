@@ -59,7 +59,7 @@ export class Match {
   }
   stat(u) {
     if (u.kind === 'foe') return u.m ? Object.assign({}, FOES[u.key], { dmg: FOES[u.key].dmg * u.m }) : FOES[u.key];
-    const h = HEROES[u.key], m = u.m || 1; return u.gold || m !== 1 ? Object.assign({}, h, { dmg: h.dmg * m * (u.gold ? GOLD.dmg : 1), heal: (h.heal || 0) * m * (u.gold ? GOLD.dmg : 1) }) : h;
+    const h = HEROES[u.key], m = (u.m || 1) * (this.players[u.owner].buffT > 0 ? 1.3 : 1); return u.gold || m !== 1 ? Object.assign({}, h, { dmg: h.dmg * m * (u.gold ? GOLD.dmg : 1), heal: (h.heal || 0) * m * (u.gold ? GOLD.dmg : 1) }) : h;
   }
   dropAt(type, x, z, n = 1) {
     for (let i = 0; i < n; i++) {
@@ -95,7 +95,7 @@ export class Match {
     if (H.wave >= H.last) { H.win = true; this.finish(); return; }
     if ((H.breakT -= dt) > 0) return;
     H.wave++; H.breakT = 5;
-    const w = H.wave, n = Math.min(5 + w * 2, 24), k = 1 + 1.3 * (w - 1), kd = 1 + 1.1 * (w - 1), gates = 2 + (w > 3) + (w > 6), a0 = this.r() * 6.28;
+    const w = H.wave, n = Math.min(5 + w * 2, 24), k = 1 + 1.55 * (w - 1), kd = 1 + 1.25 * (w - 1), gates = 2 + (w > 3) + (w > 6), a0 = this.r() * 6.28;
     for (let i = 0; i < n; i++) {
       const g = i % gates, a = a0 + g / gates * 6.28 + (this.r() - 0.5) * 0.25, rr = R.arenaR - 3 - this.r() * 2;
       const u = this.addFoe('divcheh', Math.cos(a) * rr, Math.sin(a) * rr); u.aggro = true; u.m = kd; u.hp = u.max = FOES.divcheh.hp * k; H.ids.push(u.id);
@@ -109,6 +109,7 @@ export class Match {
       if ((p.respawnT -= dt) <= 0) { p.alive = true; const fr = this.fogR(); [p.x, p.z] = this.randPoint(0.15, Math.min(0.75, fr / R.arenaR * 0.8)); const keys = p.lost && p.lost.length ? p.lost : [p.start]; keys.forEach((k, i) => this.addHero(p, k.key || k, !!k.gold, p.x + (i ? Math.cos(i * 2.4) : 0), p.z + (i ? Math.sin(i * 2.4) : 0))); p.lost = null; this.ev.push({ type: 'respawn', p: p.id }); }
       return;
     }
+    if (p.buffT > 0) p.buffT -= dt;
     if (p.bot) this.botThink(p, dt);
     if (p.pick && (p.pickT -= dt) <= 0) this.choose(p, p.bot ? this.botChoice(p) : 0);
     let sp = R.speed * this.squadSpeed(p);
@@ -216,7 +217,14 @@ export class Match {
     for (const u of all) if (this.units.has(u.id)) pushOut(u, u.kind === 'foe' && FOES[u.key].boss ? 1.1 : 0.4, u.tx, u.tz, 0.12);
     // درمان زال
     for (const u of heroes) {
-      const s = this.stat(u); if (!s.heal || !this.units.has(u.id)) continue;
+      const s = this.stat(u); if (!this.units.has(u.id)) continue;
+      if (s.ab === 'banner' || s.ab === 'feather') u.abT = (u.abT ?? 4) - dt;
+      if (s.ab === 'banner' && u.abT <= 0 && u.tgt) { const p = this.players[u.owner]; u.abT = 9; p.buffT = u.gold ? 5 : 3.5; this.ev.push({ type: 'banner', id: u.id, p: u.owner, t: p.buffT }); }
+      if (s.ab === 'feather' && u.abT <= 0) {
+        let low = null, lr = 0.45; for (const id of this.players[u.owner].units) { const w = this.units.get(id); if (w && d2(u, w) < 49 && w.hp / w.max < lr) { lr = w.hp / w.max; low = w; } }
+        if (low) { u.abT = 8; low.hp = Math.min(low.max, low.hp + low.max * (u.gold ? 0.5 : 0.35)); this.ev.push({ type: 'feather', from: u.id, to: low.id }); }
+      }
+      if (!s.heal) continue;
       if ((u.healT = (u.healT || 0) - dt) > 0) continue; u.healT = 1;
       let any = false; for (const id of this.players[u.owner].units) { const w = this.units.get(id); if (w && w.hp < w.max && d2(u, w) < 25) { w.hp = Math.min(w.max, w.hp + s.heal); any = true; } }
       if (any) this.ev.push({ type: 'heal', id: u.id });
@@ -230,12 +238,29 @@ export class Match {
   }
   attack(u, v, s) {
     u.cd = s.cd; u.busy = u.kind === 'hero' && this.players[u.owner].mv ? 0 : 0.25; u.hits++;   // در فرار ضربه پا را نمی‌بندد
+    if (s.ab === 'pierce' && u.hits % 4 === 0) {   // تیر آرش: خط ۹ متری، از همه می‌گذرد
+      const dl = Math.sqrt(d2(u, v)) || 1, dx = (v.x - u.x) / dl, dz = (v.z - u.z) / dl, L = 9;
+      for (const w of [...this.units.values()]) { if (!this.hostile(u, w)) continue; const ax = w.x - u.x, az = w.z - u.z, t = ax * dx + az * dz; if (t < 0 || t > L) continue; if (Math.abs(ax * dz - az * dx) < 0.75) { this.shots = this.shots || []; this.shots.push({ from: u.id, to: w.id, owner: u.owner, key: u.key, dmg: s.dmg * 1.6, t: t / 34 }); } }
+      this.ev.push({ type: 'pierce', from: u.id, x: u.x, z: u.z, dx, dz, len: L });
+      return;
+    }
     if (s.ranged) {
+      if (s.ab === 'chain' && u.hits % 3 === 0) {   // جام جم: پرتو به دشمن دوم هم می‌جهد
+        let w2 = null, bd = 3.5 ** 2; for (const w of this.units.values()) { if (w === v || !this.hostile(u, w)) continue; const dd = d2(v, w); if (dd < bd) { bd = dd; w2 = w; } }
+        if (w2) { const t0 = Math.sqrt(d2(u, v)) / 14, t1 = t0 + Math.sqrt(bd) / 16; this.shots = this.shots || []; this.shots.push({ from: u.id, to: w2.id, owner: u.owner, key: u.key, dmg: s.dmg * 0.8, t: t1 }); this.ev.push({ type: 'chain', a: v.id, b: w2.id, d0: t0, t: t1 - t0 }); }
+      }
       const dist = Math.sqrt(d2(u, v)), t = dist / (s.ranged === 'arrow' ? 22 : 14);
       this.shots = this.shots || []; this.shots.push({ from: u.id, to: v.id, owner: u.owner, key: u.key, dmg: s.dmg, t });
       this.ev.push({ type: 'shot', from: u.id, to: v.id, kind: s.ranged, t });
     } else {
       this.ev.push({ type: 'hit', from: u.id, to: v.id });
+      if (s.ab === 'dash' && u.hits % 5 === 0) {   // یورش گردآفرید: پرش به دورترین دشمن نزدیک و چرخش شمشیر
+        let tg = v, bd = 0; for (const w of this.units.values()) { if (!this.hostile(u, w)) continue; const dd = d2(u, w); if (dd < 25 && dd > bd) { bd = dd; tg = w; } }
+        const dl = Math.sqrt(d2(u, tg)) || 1, x0 = u.x, z0 = u.z; u.x = tg.x - (tg.x - u.x) / dl * 0.8; u.z = tg.z - (tg.z - u.z) / dl * 0.8; u.vx = u.vz = 0;
+        this.ev.push({ type: 'dash', id: u.id, x0, z0, x1: u.x, z1: u.z, gold: u.gold });
+        for (const w of [...this.units.values()]) if (this.hostile(u, w) && d2(u, w) < 2.0 ** 2) this.damage(w, s.dmg * 1.3, u);
+        return;
+      }
       if (s.slam && u.hits % 3 === 0) {
         this.ev.push({ type: 'slam', id: u.id, x: u.x, z: u.z, gold: u.gold });
         for (const w of [...this.units.values()]) if (this.hostile(u, w) && d2(u, w) < 2.4 ** 2) this.damage(w, s.dmg, u);
@@ -246,7 +271,7 @@ export class Match {
   damage(v, dmg, by) {
     if (!this.units.has(v.id)) return;
     if (v.kind === 'hero' && by && by.kind === 'hero') dmg *= R.pvp;
-    v.hp -= dmg; this.ev.push({ type: 'dmg', id: v.id, n: Math.round(dmg) });
+    v.hp -= dmg; this.ev.push({ type: 'dmg', id: v.id, n: Math.round(dmg), bx: by ? by.x : v.x, bz: by ? by.z : v.z, mine: !!by && by.owner === 0 });
     if (v.hp <= 0) this.kill(v, by);
   }
   kill(v, by) {

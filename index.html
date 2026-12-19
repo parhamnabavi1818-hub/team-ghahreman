@@ -1,7 +1,7 @@
 <!doctype html>
 <html lang="fa" dir="rtl" data-models="json">
 <head>
-<meta name="tg-ver" content="5ee5d9e-12191218">
+<meta name="tg-ver" content="ed23da1-12191241">
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover">
 <meta name="theme-color" content="#16233a">
@@ -49,6 +49,15 @@ html,body{height:100%;overflow:hidden;background:#16233a;font-family:Vazirmatn,s
 @keyframes eiP{to{transform:scale(1.14)}}
 .ctag.no{background:linear-gradient(#ddd,#999);box-shadow:0 2px 0 #555}
 .dmg{position:absolute;transform:translate(-50%,-50%);font:900 15px Estedad,Vazirmatn;color:#fff;text-shadow:0 2px 0 #5a0d0d,0 0 3px #000;animation:up .8s ease-out forwards}
+.dmg.deal{color:#fff6c8;font-size:17px;text-shadow:0 2px 0 #6a3a00,0 0 4px #000}.dmg.hurt{color:#ff7a68;text-shadow:0 2px 0 #4a0505,0 0 3px #000}.dmg.big{font-size:23px;animation:upBig .9s ease-out forwards}
+@keyframes upBig{0%{opacity:1;margin-top:0;transform:translate(-50%,-50%) scale(1.6)}15%{transform:translate(-50%,-50%) scale(1)}100%{opacity:0;margin-top:-42px;transform:translate(-50%,-50%) scale(1)}}
+#boss{position:fixed;top:calc(max(10px,env(safe-area-inset-top)) + 64px);left:50%;transform:translateX(-50%);width:min(62vw,360px);z-index:5;pointer-events:none;text-align:center;animation:tipIn .35s ease-out}
+#boss span{font:900 15px Estedad,Vazirmatn;color:#e8f4ff;text-shadow:0 2px 0 #0b1a3e,0 0 6px #000}
+#boss .bb{position:relative;height:16px;margin-top:2px;border-radius:9px;background:#1a1208;border:2px solid #cfe6ff;box-shadow:0 3px 0 rgba(0,0,0,.4);overflow:hidden}
+#boss .bb i{position:absolute;right:0;top:0;bottom:0;border-radius:7px}#bossT{background:#fff1c2}#bossF{background:linear-gradient(#ff8a6a,#d8323a)}
+.dmg.skill{font:900 17px Estedad,Vazirmatn;color:#ffe27a;text-shadow:0 2px 0 #5a2a00,0 0 8px rgba(255,180,40,.8);animation:upSkill 1.2s ease-out forwards;white-space:nowrap}
+@keyframes upSkill{0%{opacity:0;transform:translate(-50%,-50%) scale(.4)}15%{opacity:1;transform:translate(-50%,-50%) scale(1.15)}25%{transform:translate(-50%,-50%) scale(1)}100%{opacity:0;margin-top:-30px;transform:translate(-50%,-50%) scale(1)}}
+#hdet .ab{background:linear-gradient(#2a3f78,#1b2b57);color:#fff6e2;border-radius:12px;padding:6px 10px;border:2px solid var(--gold2)}#hdet .ab b{font:900 15px Estedad,Vazirmatn;color:#ffd35a}#hdet .ab p{font:600 13px Vazirmatn;margin-top:2px}
 .dmg.heal{color:#9dffa8;text-shadow:0 2px 0 #0d4a18}
 @keyframes up{from{opacity:1;margin-top:0}to{opacity:0;margin-top:-34px}}
 #top{position:fixed;top:max(10px,env(safe-area-inset-top));left:0;right:0;display:flex;justify-content:center;pointer-events:none;z-index:5}
@@ -163,6 +172,7 @@ html,body{height:100%;overflow:hidden;background:#16233a;font-family:Vazirmatn,s
 <div id="res" class="hide"><div class="res"><i class="gem"></i><span id="gems">۰</span></div><div class="res"><i class="coin"></i><span id="coins">۰</span></div></div>
 <div id="board" class="hide"></div>
 <div id="upd" class="hide"><b></b>نسخه‌ی تازه رسید، در حال به‌روزرسانی…</div>
+<div id="boss" class="hide"><span id="bossN"></span><div class="bb"><i id="bossT"></i><i id="bossF"></i></div></div>
 <div id="tip" class="hide"><div class="hand"></div><p></p></div>
 <div id="banner"><h2 id="bT"></h2><p id="bD"></p></div>
 <div id="toast"></div>
