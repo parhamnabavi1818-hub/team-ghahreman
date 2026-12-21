@@ -231,14 +231,32 @@ function bossBar(me, dt) {
   bossT = Math.max(r, bossT - dt * 0.35); $('bossF').style.width = (r * 100).toFixed(1) + '%'; $('bossT').style.width = (bossT * 100).toFixed(1) + '%';
 }
 // هر یگان ماده‌ی خودش را دارد تا درخشش سفید ضربه فقط روی خودش باشد (برنامه‌ی سایه‌زن مشترک است)
+// فلز قهرمان‌ها: از رنگ بافت شناخته می‌شود (پولاد = خاکستری کم‌رنگ با روشنی میانه، طلا = زرد سیر با آبی کم)
+// و برق نور خورشید + بازتاب آسمان/زمین می‌گیرد تا کلاه‌خود و زره فلزی دیده شوند نه پارچه‌ی خاکستری
+const METAL_GLSL = `
+  { vec3 tc = diffuseColor.rgb; float mx = max(tc.r, max(tc.g, tc.b)), mn = min(tc.r, min(tc.g, tc.b)), sat = (mx - mn) / max(mx, 1e-3);
+    float silver = (1.0 - smoothstep(0.09, 0.2, sat)) * smoothstep(0.22, 0.38, mx) * (1.0 - smoothstep(0.7, 0.84, mx));
+    float gy = tc.g / max(tc.r, 1e-3), bg = tc.b / max(tc.g, 1e-3);
+    float goldM = smoothstep(0.5, 0.68, sat) * smoothstep(0.45, 0.65, mx) * smoothstep(0.58, 0.72, gy) * (1.0 - smoothstep(0.92, 1.02, gy)) * (1.0 - smoothstep(0.35, 0.5, bg));
+    float metal = max(silver, goldM);
+    vec3 N = normalize(normal), Vd = normalize(vViewPosition);
+    vec3 Rw = inverseTransformDirection(reflect(-Vd, N), viewMatrix); float skyR = smoothstep(-0.25, 0.65, Rw.y);
+    vec3 tint = mix(vec3(1.0), clamp(tc * 1.5, 0.0, 1.2), goldM);
+    vec3 envC = mix(vec3(0.16, 0.18, 0.13), vec3(1.05, 1.02, 0.95), skyR) * tint;
+    float sp = 0.0;
+    #if NUM_DIR_LIGHTS > 0
+      sp = pow(max(dot(N, normalize(directionalLights[0].direction + Vd)), 0.0), 42.0);
+    #endif
+    outgoingLight = mix(outgoingLight, outgoingLight * 0.7 + envC * 0.5, metal * 0.75) + sp * tint * metal * 1.6; }
+`;
 function unitMat(src, key, rimCol, gold) {
   const foe = !rimCol, m = toon(src, foe ? 1.5 : 1.12).clone();
   if (m.map) { m.emissive = new THREE.Color(gold ? '#ffc23a' : '#ffffff'); m.emissiveMap = m.map; m.emissiveIntensity = gold ? 0.9 : foe ? 0.45 : 0.3; }
   if (gold) m.color.lerp(new THREE.Color('#ffd35a'), 0.45);
   if (rimCol) addTeamRim(m, rimCol, gold ? 1.0 : 0.45); else addRim(m);
-  const FL = { value: 0 }, prev = m.onBeforeCompile, pk = m.customProgramCacheKey;
-  m.onBeforeCompile = (sh, r) => { prev(sh, r); sh.uniforms.uFlash = FL; sh.fragmentShader = 'uniform float uFlash;\n' + sh.fragmentShader.replace('#include <opaque_fragment>', '#include <opaque_fragment>\ngl_FragColor.rgb = mix(gl_FragColor.rgb, vec3(1.0, 0.97, 0.9), uFlash);'); };
-  m.customProgramCacheKey = () => pk() + 'f'; m.userData.FL = FL;
+  const FL = { value: 0 }, prev = m.onBeforeCompile, pk = m.customProgramCacheKey, MET = !!(rimCol && m.map && !Q.has('nometal'));
+  m.onBeforeCompile = (sh, r) => { prev(sh, r); sh.uniforms.uFlash = FL; sh.fragmentShader = 'uniform float uFlash;\n' + sh.fragmentShader.replace('#include <opaque_fragment>', (MET ? METAL_GLSL : '') + '#include <opaque_fragment>\ngl_FragColor.rgb = mix(gl_FragColor.rgb, vec3(1.0, 0.97, 0.9), uFlash);'); };
+  m.customProgramCacheKey = () => pk() + 'f' + (MET ? 'm' : ''); m.userData.FL = FL;
   return m;
 }
 const VIS = 1.5;   // درشت‌نمایی یگان‌ها نسبت به منطق بازی تا قهرمان‌ها روی گوشی خوانا باشند
