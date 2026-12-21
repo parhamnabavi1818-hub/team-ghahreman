@@ -186,7 +186,7 @@ function makeUnit(u) {
   if (u.key === 'divSepid' && mk === 'yeti') divify(body, mats, h);
   if (!LOW && (isHero || /_chibi$/.test(mk))) addOutline(body, 0.0028, isHero ? '#1a0e06' : '#1a0830');
   root.add(body);
-  const blob = new THREE.Mesh(blobG, blobM); blob.rotation.x = -Math.PI / 2; blob.position.y = 0.03; blob.scale.setScalar(h / 1.5); root.add(blob);
+  // (سایه‌ی تماسی دایره‌ای برداشته شد: روی چمن دایره‌ی تیره دیده می‌شد؛ سایه‌ی واقعی خورشید کافی است)
   if (isHero) { const ring = new THREE.Mesh(ringG, new THREE.MeshBasicMaterial({ map: teamRingTex(), color: u.gold ? '#ffd35a' : p.color, transparent: true, opacity: 0.95, depthWrite: false })); ring.rotation.x = -Math.PI / 2; ring.position.y = 0.04; ring.scale.setScalar(u.gold ? 1.4 : 1); root.add(ring); }
   let mixer = null, acts = {};
   if (src && src.animations && src.animations.length) {

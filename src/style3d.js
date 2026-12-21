@@ -45,13 +45,14 @@ export function toonify(root, sat) {
 
 // دورخط: پوسته‌ی پشت‌رو که در فضای صفحه به اندازه‌ی ثابتی بیرون زده می‌شود (مستقل از اندازه‌ی مدل)
 const outlineMats = {};
+export const OLZ = { v: 0.14 };   // عقب‌نشینی پوسته‌ی دورخط در عمق (واحد جهان)
 export function outlineMaterial(width, color) {
   const key = width + '|' + color;
   if (outlineMats[key]) return outlineMats[key];
   const m = new THREE.MeshBasicMaterial({ color: color || '#1b0e08', side: THREE.BackSide });
   m.onBeforeCompile = sh => {
-    sh.uniforms.olw = { value: width };
-    sh.vertexShader = 'uniform float olw;\n' + sh.vertexShader.replace('#include <project_vertex>', `#include <project_vertex>
+    sh.uniforms.olw = { value: width }; sh.uniforms.olz = { value: OLZ.v };
+    sh.vertexShader = 'uniform float olw, olz;\n' + sh.vertexShader.replace('#include <project_vertex>', `#include <project_vertex>
       #ifdef USE_SKINNING
         vec3 olN = objectNormal;
       #else
@@ -59,7 +60,9 @@ export function outlineMaterial(width, color) {
       #endif
       vec4 olClip = projectionMatrix * vec4(normalize(normalMatrix * olN), 0.0);
       vec2 olD = olClip.xy; float olL = length(olD);
-      if (olL > 1e-5) gl_Position.xy += olD / olL * olw * gl_Position.w;`);
+      if (olL > 1e-5) gl_Position.xy += olD / olL * olw * gl_Position.w;
+      // پوسته‌ی دورخط کمی دورتر از دوربین: فقط دور بدن دیده می‌شود، نه در فرورفتگی‌های صورت (کنار بینی، زیر سبیل، چین پیشانی)
+      { vec4 olP = mvPosition; olP.z -= olz; vec4 olQ = projectionMatrix * olP; gl_Position.z = olQ.z / olQ.w * gl_Position.w; }`);
   };
   m.customProgramCacheKey = () => 'ol' + key;
   return (outlineMats[key] = m);

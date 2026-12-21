@@ -89,11 +89,59 @@ const HOLD = {
   gorz: { at: [0, 0.05, 0.01], dir: [0, -0.55, 1] },
   bow: { bone: 'handL', at: [0, 0.05, 0.02], dir: [0, -1, 0.15], s: 1.3 },
   sword: { at: [0, 0.05, 0.01], dir: [0.35, -1, 0.55] },
-  hammer: { at: [0, 0.05, 0.01], dir: [0, -0.5, 1] },
-  feather: { at: [0, 0.04, 0.02], dir: [0, -1, 0.5] },
-  cup: { at: [0, 0.02, 0.06], dir: [0, -1, 0.1] },
+  hammer: { at: [0, 0.05, 0.01], dir: [0, -0.5, 1], curl: 'x-' },
+  feather: { at: [0, 0.04, 0.02], dir: [0, -1, 0.5], curl: 'x-' },
+  cup: { at: [0, 0.02, 0.06], dir: [0, -1, 0.1], fixed: true },
   club: { at: [0, 0.05, 0.01], dir: [0, -0.55, 1] },
 };
+
+// مرکز کف دست در دستگاه استخوان دست: میانگین رأس‌هایی که بیشترین وزنشان با همین استخوان است (برای هر هندسه یک بار)
+const PALM = new Map();
+function palmCenter(body, bone) {
+  let res = null;
+  body.traverse(o => {
+    if (res || !o.isSkinnedMesh || o.userData.proxy || o.userData.outline || /proxy/i.test(o.name)) return;
+    const sk = o.skeleton, bi = sk.bones.indexOf(bone); if (bi < 0) return;
+    const key = o.geometry.uuid + ':' + bone.name; if (PALM.has(key)) { res = PALM.get(key); return; }
+    const g = o.geometry, P = g.attributes.position, SI = g.attributes.skinIndex, SW = g.attributes.skinWeight; if (!SI || !SW) return;
+    const M = new THREE.Matrix4().multiplyMatrices(sk.boneInverses[bi], o.bindMatrix), v = new THREE.Vector3(), c = new THREE.Vector3(); let n = 0;
+    for (let i = 0; i < P.count; i++) {
+      let w = 0; for (let k = 0; k < 4; k++) if (SI.getComponent(i, k) === bi) w += SW.getComponent(i, k);
+      if (w < 0.6) continue; c.add(v.fromBufferAttribute(P, i).applyMatrix4(M)); n++;
+    }
+    res = n > 30 ? c.divideScalar(n) : null; PALM.set(key, res);
+  });
+  return res;
+}
+
+// خم کردن انگشت‌های دست باز دور دسته (مدل‌ها استخوان انگشت ندارند): رأس‌های دست در دستگاه استخوان، از بند انگشت به بعد
+// به‌تدریج دور محور بند می‌چرخند تا مشت بسته شود. روی خود هندسه (یک بار برای هر هندسه) انجام می‌شود.
+const CURLED = new Set();
+function curlHand(body, bone, spec) {
+  const [ax, sg] = [spec[0], spec[1] === '-' ? -1 : 1], ang = (spec.length > 2 ? +spec.slice(2) : 2.2);
+  body.traverse(o => {
+    if (!o.isSkinnedMesh || o.userData.outline) return;
+    const sk = o.skeleton, bi = sk.bones.indexOf(bone); if (bi < 0) return;
+    const key = o.geometry.uuid + ':' + bone.name + spec; if (CURLED.has(key)) return; CURLED.add(key);
+    const g = o.geometry, P = g.attributes.position, SI = g.attributes.skinIndex, SW = g.attributes.skinWeight; if (!SI || !SW) return;
+    const M = new THREE.Matrix4().multiplyMatrices(sk.boneInverses[bi], o.bindMatrix), Mi = M.clone().invert(), v = new THREE.Vector3();
+    const idx = [], loc = []; let y0 = 1e9, y1 = -1e9, c2 = 0;
+    for (let i = 0; i < P.count; i++) {
+      let w = 0; for (let k = 0; k < 4; k++) if (SI.getComponent(i, k) === bi) w += SW.getComponent(i, k);
+      if (w < 0.5) continue; v.fromBufferAttribute(P, i).applyMatrix4(M); idx.push(i); loc.push(v.clone()); y0 = Math.min(y0, v.y); y1 = Math.max(y1, v.y); c2 += ax === 'z' ? v.z : v.x;
+    }
+    if (idx.length < 30) return; c2 /= idx.length;
+    const yk = y0 + (y1 - y0) * 0.45, L = y1 - yk;
+    for (let j = 0; j < idx.length; j++) {
+      const q = loc[j]; if (q.y <= yk) continue;
+      const t = Math.min(1, (q.y - yk) / L), a = sg * ang * t * t * 0.5 + sg * ang * t * 0.5, dy = q.y - yk, d2 = (ax === 'z' ? q.z : q.x) - c2;
+      const ny = yk + dy * Math.cos(a) * 0.9 - d2 * Math.sin(a), n2 = c2 + dy * Math.sin(a) * 0.9 + d2 * Math.cos(a);
+      q.y = ny; if (ax === 'z') q.z = n2; else q.x = n2;
+      q.applyMatrix4(Mi); P.setXYZ(idx[j], q.x, q.y, q.z);
+    }
+    P.needsUpdate = true; g.computeVertexNormals(); g.computeBoundingSphere();
+  });
+}
 
 export function attachProp(body, kind) {
   const make = MAKERS[kind]; if (!make) return null;
@@ -101,7 +149,11 @@ export function attachProp(body, kind) {
   let hand = null; body.traverse(o => { if (!hand && o.isBone && o.name === bn) hand = o; });
   if (!hand) return null;
   const p = make(); if (h.s) p.scale.setScalar(h.s);
-  p.position.set(...h.at);
+  // جای مشت = مرکز واقعی کف دست همین مدل (دست قهرمان‌ها اندازه‌ی یکسان ندارد؛ دست کاوه دو برابر رستم است)
+  const CQ = typeof location !== 'undefined' && new URLSearchParams(location.search).get('curl'), cs = CQ || h.curl;
+  const pc = h.fixed ? null : palmCenter(body, hand);
+  if (cs) curlHand(body, hand, cs);
+  if (pc) p.position.copy(pc); else p.position.set(...h.at);
   p.quaternion.setFromUnitVectors(new THREE.Vector3(0, 1, 0), new THREE.Vector3(...h.dir).normalize());
   p.traverse(o => { if (o.isMesh) { o.frustumCulled = false; o.userData.prop = true; } });
   hand.add(p); return p;
