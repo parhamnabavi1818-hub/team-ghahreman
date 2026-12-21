@@ -18,6 +18,13 @@ export const campSpots = () => Array.from({ length: 12 }, (_, i) => { const a = 
 export const spawnSpots = () => Array.from({ length: R.players }, (_, i) => { const a = i / R.players * TAU + 0.3, rr = R.arenaR * 0.66; return { x: dcos(a) * rr, z: dsin(a) * rr }; });
 
 let L = null;
+// کوزه‌های سفالی کنار خیابان‌ها: با برخورد گروه می‌شکنند و سکه می‌دهند
+export const jarSpots = () => {
+  const out = [], A = R.arenaR, far = (x, z) => chestSpots().every(c => sq(c.x - x) + sq(c.z - z) > 6.25) && campSpots().every(c => sq(c.x - x) + sq(c.z - z) > 9) && PAVS.every(p => sq(p.x - x) + sq(p.z - z) > sq(PAV_R + 1.6)) && spawnSpots().every(c => sq(c.x - x) + sq(c.z - z) > 4) && sq(x) + sq(z) > sq(POOL_R + 3);
+  for (let k = 0; k < 4; k++) { const a = k * Math.PI / 2, c = dcos(a), s = dsin(a); [0.24, 0.4, 0.5, 0.68, 0.8].forEach((f, i) => { const sd = (i + k) % 2 ? 1.15 : -1.15, x = c * f * A - s * sd, z = s * f * A + c * sd; if (far(x, z)) out.push({ x, z }); }); }
+  for (let k = 0; k < 8; k++) { const a = k * Math.PI / 4 + Math.PI / 8, rr = MID + (k % 2 ? 0.9 : -0.9), x = dcos(a) * rr, z = dsin(a) * rr; if (far(x, z)) out.push({ x, z }); }
+  return out;
+};
 export function layout() {
   if (L) return L;
   let seed = 11; const rnd = () => ((seed = (seed * 16807) % 2147483647) / 2147483647);

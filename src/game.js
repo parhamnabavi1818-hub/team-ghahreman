@@ -265,6 +265,39 @@ const chestTex = k => CHEST_T[k] || (CHEST_T[k] = Object.assign(texL.load('art/c
 const CH_ASPECT = { choobi: 222 / 228, noqre: 223 / 240, tala: 228 / 255, gohar: 232 / 274, shahi: 266 / 241, darafsh: 266 / 290, rayegan: 245 / 235 };
 const CHEST = { glowT: (() => { const c = document.createElement('canvas'); c.width = c.height = 128; const g = c.getContext('2d'), gr = g.createRadialGradient(64, 64, 10, 64, 64, 64); gr.addColorStop(0, 'rgba(255,236,160,0.9)'); gr.addColorStop(0.5, 'rgba(255,214,90,0.35)'); gr.addColorStop(1, 'rgba(255,214,90,0)'); g.fillStyle = gr; g.fillRect(0, 0, 128, 128); return new THREE.CanvasTexture(c); })() };
 function chestType(id) { return id % 2 ? ['tala', 'gohar', 'shahi', 'darafsh'][(id >> 1) % 4] : ['choobi', 'noqre', 'rayegan'][(id >> 1) % 3]; }
+// ---------- کوزه‌های سفالی: رنگ هر نقشه، شکستن با تکه‌های پران ----------
+const JARC = { bagh: ['#1f9a96', '#e9c45a', '#0f5652'], kavir: ['#c9683a', '#f1dfb4', '#7a3a1c'], barf: ['#5f86b0', '#f6fbff', '#2f4d70'] };
+const JARG = {}, JR = [];
+function jarGeo(k) {
+  if (JARG[k]) return JARG[k];
+  const pts = [[0.001, 0], [0.2, 0.0], [0.3, 0.1], [0.36, 0.28], [0.33, 0.46], [0.22, 0.6], [0.13, 0.68], [0.14, 0.76], [0.19, 0.8], [0.17, 0.83], [0.11, 0.78], [0.001, 0.74]].map(([r, y]) => new THREE.Vector2(r, y));
+  const g = new THREE.LatheGeometry(pts, 18), p = g.attributes.position, c = [], [body, band, dark] = JARC[k] || JARC.bagh, C1 = new THREE.Color();
+  for (let i = 0; i < p.count; i++) {
+    const y = p.getY(i), r = Math.hypot(p.getX(i), p.getZ(i));
+    C1.set(body); if (y > 0.36 && y < 0.43) C1.set(band); if (y > 0.74 && r < 0.13) C1.set(dark);
+    if (k === 'barf' && y > 0.52 && r > 0.1) C1.lerp(new THREE.Color('#ffffff'), Math.min(1, (y - 0.52) * 6));
+    C1.multiplyScalar(0.85 + 0.15 * Math.min(1, y * 2)); c.push(C1.r, C1.g, C1.b);
+  }
+  g.setAttribute('color', new THREE.Float32BufferAttribute(c, 3)); g.computeVertexNormals(); return (JARG[k] = g);
+}
+const jarM = (() => { const m = new THREE.MeshToonMaterial({ vertexColors: true }); addRim(m); return m; })();
+function makeJar(j) {
+  const m = new THREE.Mesh(jarGeo(CURMAP), jarM); m.position.set(j.x, 0, j.z); m.rotation.y = (j.id * 2.39) % 6.28; m.scale.setScalar(1.25); m.castShadow = true;
+  m.visible = j.on; scene.add(m); JR[j.id] = { m, pop: 0 };
+}
+function jarBreak(e) {
+  const J = JR[e.id], j = sim.jars[e.id]; if (!J) return; J.m.visible = false;
+  if (QUIET || !nearMe(j, 26)) return;
+  const [body, band] = JARC[CURMAP] || JARC.bagh;
+  for (let i = 0; i < 9; i++) {
+    const sh = new THREE.Mesh(new THREE.TetrahedronGeometry(0.09 + Math.random() * 0.08), new THREE.MeshLambertMaterial({ color: i % 4 ? body : band })), a = Math.random() * 6.28, sp = 1.6 + Math.random() * 2.2, vy = 3 + Math.random() * 3, rs = (Math.random() - 0.5) * 18;
+    sh.position.set(j.x, 0.5, j.z); scene.add(sh);
+    FX.push({ m: sh, t: 0, dur: 1.1, up: t => { const T = t * 1.1, y = 0.5 + vy * T - 9.8 * T * T / 2; sh.position.set(j.x + Math.cos(a) * sp * T, Math.max(0.05, y), j.z + Math.sin(a) * sp * T); sh.rotation.set(rs * T, rs * T * 0.7, 0); sh.scale.setScalar(t > 0.75 ? (1 - t) * 4 : 1); } });
+  }
+  poof(j.x, 0.3, j.z); burst(j.x, 0.6, j.z, '#ffe08a', 10, 3); sfx('jar', j.x, j.z);
+  if (e.p === MEI) floatText(j.x, 1.4, j.z, '+' + fa(e.n), 'coin');
+}
+function jarUp(e) { const J = JR[e.id]; if (!J) return; J.m.visible = true; J.pop = 0.001; }
 function makeChest(ch) {
   const g = new THREE.Group(), k = chestType(ch.id), W = 1.85;
   const sp = new THREE.Sprite(new THREE.SpriteMaterial({ map: chestTex(k), transparent: true, alphaTest: 0.2 })); sp.center.set(0.5, 0.07); sp.scale.set(W, W * CH_ASPECT[k], 1);
@@ -481,7 +514,7 @@ function readInput() {
 let MEI = 0, NET = null, QUIET = false, CAMSNAP = false, SEED0 = 0, SQMAX = 0;   // جایگاه من در مسابقه (چندنفره: هر جایی) و اتصال شبکه
 let paused = false, sim = null, acc = 0, last = 0, camPos = new THREE.Vector3(0, 30, 30), camLook = new THREE.Vector3(), camLead = new THREE.Vector3(), started = false, startKey = 'rostam';
 if (Q.has('hero') && HEROES[Q.get('hero')]) startKey = Q.get('hero');   // آزمون: ?hero=zal&auto
-function clearMatch() { $('feed').innerHTML = '';
+function clearMatch() { $('feed').innerHTML = ''; for (const J of JR) J && scene.remove(J.m); JR.length = 0;
   TUT = null; $('tip').classList.add('hide');
   for (const v of VIEW.values()) scene.remove(v.root); VIEW.clear(); for (const v of DEAD) scene.remove(v.root); DEAD.length = 0; for (const p of PK.values()) scene.remove(p.g); PK.clear(); for (const c of CH) c && scene.remove(c.g); CH.length = 0; for (const f of FLY) scene.remove(f.m); FLY.length = 0;
   for (const f of FX) scene.remove(f.m); FX.length = 0; tags.querySelectorAll('.tag').forEach(t => t.remove()); tagEls.length = 0; chestTag.className = 'ctag hide';
@@ -494,7 +527,7 @@ function newMatch(mi) {
   if (mi) { MEI = mi.me; NET = new NetMatch(mi); NET.onEmote = showEmote; sim = new Match(mi.seed, { humans: mi.hu, sec: mi.sec, botLv: mi.botLv }); $('cd').classList.remove('hide'); }   // چندنفره: همه با یک بذر و یک فهرست بازیکن
   else sim = new Match(SEED0 = Q.has('seed') ? +Q.get('seed') : (Date.now() & 0xffff), { start: startKey, event: Q.get('event') || undefined, allBots: Q.has('auto'), sec: Q.has('auto') ? undefined : mode.sec, mode: Q.get('mode') || (mode.hunt ? 'hunt' : undefined), lv: levels(), botLv: Math.max(1, Math.round(avgLv())) });
   useMap(Q.get('map') || mapOf(mi ? mi.seed : SEED0)); SQMAX = 0;   // نقشه از بذر: در چندنفره همه یک نقشه
-  for (const u of sim.units.values()) makeUnit(u); for (const pk of sim.pickups) makePickup(pk); for (const ch of sim.chests) makeChest(ch);
+  for (const u of sim.units.values()) makeUnit(u); for (const pk of sim.pickups) makePickup(pk); for (const ch of sim.chests) makeChest(ch); for (const j of sim.jars || []) makeJar(j);
   tags.querySelectorAll('.tag').forEach(t => t.remove()); tagEls.length = 0;
   for (const p of sim.players) { const t = document.createElement('div'); t.className = 'tag'; t.style.color = p.color; tags.appendChild(t); tagEls.push(t); }
   ['top', 'res', 'board', 'emo'].forEach(i => $(i).classList.toggle('hide', i === 'board' && !!sim.hunt));
@@ -518,6 +551,8 @@ function handleEvents() { if (started && sim.players[MEI]) SQMAX = Math.max(SQMA
       case 'heal': { const u = sim.units.get(e.id); if (u && u.owner === MEI) ringFx(u.x, u.z, '#9dffa8', 4, 0.6); break; }
       case 'drop': { const pk = sim.pickups.find(p => p.id === e.id); if (pk) makePickup(pk, true); break; }
       case 'pick': { const p = PK.get(e.id); if (p) { PK.delete(e.id); p.sh.visible = false; const from = p.g.position.clone(); from.y = p.m.position.y; p.m.position.y = 0; FLY.push({ m: p.g, t: 0, from, pl: sim.players[e.p], gem: p.type === 'gem', mine: e.p === MEI }); } if (e.p === MEI) sfx(e.kind === 'gem' ? 'gem' : 'coin'); break; }
+      case 'jar': jarBreak(e); break;
+      case 'jarUp': jarUp(e); break;
       case 'chest': { const c = CH[e.id]; if (c) { c.openT = 0; c.boom = 0; c.glow.visible = false; } if (e.p === MEI && !me.bot) { sfx('chest'); showPick(e.pick); } break; }
       case 'chestOn': { const c = CH[e.id]; if (c) { c.openT = -1; c.glow.visible = true; c.popT = 0; if (nearMe(c.g.position, 16)) burst(c.g.position.x, 0.8, c.g.position.z, '#fff0b8', 12, 3); } break; }
       case 'picked': if (e.p === MEI) { const c = [...$('pick').children].findIndex(x => x.querySelector('h3')?.textContent === HEROES[e.key]?.fa); pickOut(c); } break;
@@ -658,6 +693,7 @@ function frame(now) {
       c.sp.scale.set(c.W * sx, c.W * c.asp * sy, 1); c.sp.position.y = y; c.sp.material.rotation = rot;
     }
     for (let i = FLY.length - 1; i >= 0; i--) { const f = FLY[i]; f.t += dt / 0.25; const t = Math.min(1, f.t); f.m.position.set(f.from.x + (f.pl.x - f.from.x) * t, f.from.y + Math.sin(t * Math.PI) * 1.4 + t * 0.6, f.from.z + (f.pl.z - f.from.z) * t); f.m.scale.setScalar(t < 0.3 ? 1 + t : 1.3 - (t - 0.3) * 1.2); if (t >= 1) { scene.remove(f.m); FLY.splice(i, 1); if (f.mine) bump(f.gem ? 'gems' : 'coins'); if (nearMe(f.m.position, 14)) burst(f.m.position.x, f.m.position.y, f.m.position.z, f.gem ? '#d6a6ff' : '#ffd35a', f.gem ? 12 : 5, 2); } }
+    for (const J of JR) if (J && J.pop > 0) { J.pop += dt * 2.2; const k = Math.min(1, J.pop), e = 1 + Math.sin(k * Math.PI) * 0.25; J.m.scale.set(1.25 * k * e, 1.25 * k * (2 - e), 1.25 * k * e); if (k >= 1) { J.pop = 0; J.m.scale.setScalar(1.25); } }
     for (let i = FX.length - 1; i >= 0; i--) { const f = FX[i]; f.t += dt; const t = Math.min(1, f.t / f.dur); f.up(t); if (t >= 1) { scene.remove(f.m); FX.splice(i, 1); } }
     const PX = renderer.domElement.height / (2 * Math.tan(camera.fov * Math.PI / 360)); world.userData.tick?.(now / 1000, PX); updateFX(dt, PX);
     // دوربین دنبال رهبر گروه

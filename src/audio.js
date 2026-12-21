@@ -51,6 +51,7 @@ const FX = {
   slam(t, k) { tone(SFX, t, 90, { f2: 32, d: 0.45, v: 0.8 * k, rev: 0.4 }); noise(SFX, t, { type: 'lowpass', f: 900, f2: 120, d: 0.4, v: 0.5 * k, rev: 0.3 }); },
   shoot(t, k) { tone(SFX, t, 520, { type: 'triangle', f2: 260, d: 0.09, v: 0.22 * k }); noise(SFX, t + 0.01, { f: 3000, f2: 1200, q: 3, d: 0.12, v: 0.12 * k }); },
   magic(t, k) { bell(SFX, t, 1320, 0.09 * k, 0.35, 0.5, 2.01); bell(SFX, t + 0.05, 1760, 0.07 * k, 0.3, 0.5, 2.01); },
+  jar(t, k) { noise(SFX, t, { f: 2400, q: 1.2, d: 0.09, v: 0.4 * k }); noise(SFX, t + 0.03, { type: 'lowpass', f: 700, d: 0.16, v: 0.3 * k }); for (let i = 0; i < 4; i++) tone(SFX, t + 0.04 + i * 0.035, 900 + i * 380, { type: 'triangle', f2: 600 + i * 200, d: 0.05, v: 0.07 * k }); },
   coin(t, k) { bell(SFX, t, 1568, 0.16 * k, 0.25, 0.25, 3.5); bell(SFX, t + 0.07, 2093, 0.14 * k, 0.4, 0.3, 3.5); },
   gem(t, k) { [0, 4, 7, 12].forEach((s, i) => bell(SFX, t + i * 0.05, nt(1047, s), 0.13 * k, 0.6, 0.6, 2.01)); },
   pop(t, k) { tone(SFX, t, 700, { f2: 180, d: 0.09, v: 0.25 * k }); noise(SFX, t, { f: 2500, q: 1, d: 0.05, v: 0.12 * k }); },

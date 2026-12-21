@@ -2,7 +2,7 @@
 // Match(seed, opts) → step(dt) با گام ثابت؛ رخدادها در m.ev برای لایه‌ی نمایش جمع می‌شوند.
 import { dsin, dcos, dhyp, sq } from './dmath.js';
 import { HEROES, HERO_KEYS, GOLD, FOES, RULES as R, EVENTS, BOT_NAMES, COLORS } from './data.js';
-import { pushOut, BOSS_HOME, POOL_R, chestSpots, campSpots, spawnSpots } from './layout.js';
+import { pushOut, BOSS_HOME, POOL_R, chestSpots, campSpots, spawnSpots, jarSpots } from './layout.js';
 
 export function rng(seed) {
   let a = seed >>> 0;
@@ -12,7 +12,7 @@ const d2 = (a, b) => sq(a.x - b.x) + sq(a.z - b.z);
 const clampLen = (x, z, m) => { const l = dhyp(x, z); return l > m ? [x / l * m, z / l * m] : [x, z]; };
 
 // نسخه‌ی قانون‌های مسابقه: با هر تغییر منطق که نتیجه را عوض کند یکی بالا برود (گوشی‌های ناهم‌نسخه با هم بازی نمی‌کنند)
-export const SIMV = 1;
+export const SIMV = 2;   // ۲: کوزه‌ها
 
 export class Match {
   constructor(seed = 1, opts = {}) {
@@ -20,7 +20,7 @@ export class Match {
     // شکار دیو: تنها، موج‌های دیوچه که به سمت گروه می‌آیند، دیو سپید در موج آخر؛ بی‌مه، بی‌اردوگاه، بی‌بازگشت پس از شکست
     this.hunt = opts.mode === 'hunt' ? { wave: 0, breakT: 3, ids: [], last: 10, win: false } : null; if (this.hunt) this.sec = 900;
     this.lv = opts.lv || {}; this.botLv = opts.botLv || 1; this.fogStart = R.fogStart * Math.min(1, this.sec / R.matchSec);   // سطح قهرمان‌های بازیکن و ربات‌ها
-    this.nextId = 1; this.units = new Map(); this.pickups = []; this.chests = []; this.camps = [];
+    this.nextId = 1; this.units = new Map(); this.pickups = []; this.chests = []; this.camps = []; this.jars = jarSpots().map((s, i) => ({ id: i, x: s.x, z: s.z, on: true, t: 0 }));
     this.event = opts.event ? EVENTS.find(e => e.k === opts.event) : EVENTS[Math.floor(this.r() * EVENTS.length)];
     this.bossDone = new Set(); this.rainT = 15; this.coinT = 3;
     const names = BOT_NAMES.slice(); for (let i = names.length - 1; i > 0; i--) { const j = Math.floor(this.r() * (i + 1)); [names[i], names[j]] = [names[j], names[i]]; }   // بُر زدن یکسان روی همه‌ی گوشی‌ها
@@ -86,6 +86,7 @@ export class Match {
     for (const ch of this.chests) if (!ch.on && (ch.t -= dt) <= 0) { ch.on = true; this.ev.push({ type: 'chestOn', id: ch.id }); }
     for (const p of this.players) this.stepPlayer(p, dt);
     this.stepUnits(dt);
+    this.stepJars(dt);
     this.stepPickups(dt);
     if (this.left <= 0) this.finish();
   }
@@ -163,7 +164,7 @@ export class Match {
       // مقصد: جای خود در گروه، یا خانه‌ی دیو
       let tx, tz, speed;
       if (u.kind === 'hero') {
-        const p = this.players[u.owner], idx = p.units.indexOf(u.id), ang = idx * 2.39996, rr = idx ? 0.95 * Math.sqrt(idx) : 0;
+        const p = this.players[u.owner], idx = p.units.indexOf(u.id), ang = idx * 2.39996, rr = idx ? 1.08 * Math.sqrt(idx) : 0;
         tx = p.x + dcos(ang) * rr; tz = p.z + dsin(ang) * rr; speed = R.speed * this.squadSpeed(p) * 1.3;
         if (dhyp(u.x, u.z) > fogR) { u.hp -= u.max * R.fogDps * dt; if (u.hp <= 0) { this.kill(u, null); continue; } }
       } else if (u.aggro) { const p = this.players[0]; tx = p.x; tz = p.z; speed = s.boss ? 2.6 : 3.4; } else { tx = u.hx; tz = u.hz; speed = s.boss ? 2.6 : 3.2; }
@@ -211,7 +212,7 @@ export class Match {
     // جدا نگه داشتن یگان‌ها از هم (بدون هم‌پوشانی)
     for (let i = 0; i < all.length; i++) for (let j = i + 1; j < all.length; j++) {
       const a = all[i], b = all[j]; if (!this.units.has(a.id) || !this.units.has(b.id)) continue;
-      const ra = a.kind === 'foe' && FOES[a.key].boss ? 1.2 : 0.45, rb = b.kind === 'foe' && FOES[b.key].boss ? 1.2 : 0.45, min = ra + rb;
+      const ra = a.kind === 'foe' && FOES[a.key].boss ? 1.2 : a.gold ? 0.68 : 0.52, rb = b.kind === 'foe' && FOES[b.key].boss ? 1.2 : b.gold ? 0.68 : 0.52, min = ra + rb;
       const dx = b.x - a.x, dz = b.z - a.z, dd = dx * dx + dz * dz;
       if (dd > 0.0001 && dd < min * min) { const l = Math.sqrt(dd), push = (min - l) * 0.4; a.x -= dx / l * push; a.z -= dz / l * push; b.x += dx / l * push; b.z += dz / l * push; }
     }
@@ -294,6 +295,16 @@ export class Match {
       }
     }
   }
+  stepJars(dt) {
+    for (const j of this.jars) {
+      if (!j.on) { if ((j.t -= dt) <= 0) { j.on = true; this.ev.push({ type: 'jarUp', id: j.id }); } continue; }
+      let by = null;
+      for (const u of this.units.values()) if (u.kind === 'hero' && sq(u.x - j.x) + sq(u.z - j.z) < 0.9) { by = u; break; }
+      if (!by) continue;
+      j.on = false; j.t = 26; const n = 1 + (this.r() < 0.4 ? 1 : 0) + (this.r() < 0.12 ? 2 : 0);
+      this.dropAt('coin', j.x, j.z, n); this.ev.push({ type: 'jar', id: j.id, p: by.owner, n });
+    }
+  }
   stepPickups(dt) {
     const keep = [];
     for (const pk of this.pickups) {
@@ -363,6 +374,7 @@ export class Match {
     let h = 0x811c9dc5 ^ this.nextId; const f = v => { h = Math.imul(h ^ (Math.round(v * 256) | 0), 16777619); };
     for (const u of this.units.values()) { f(u.id); f(u.x); f(u.z); f(u.hp); }
     for (const p of this.players) { f(p.x); f(p.z); f(p.gems); f(p.coins); f(p.units.length); }
+    for (const j of this.jars) f(j.on ? 1 : j.t);
     f(this.pickups.length); return (h >>> 0).toString(36);
   }
   rank() { return this.players.slice().sort((a, b) => b.gems - a.gems || b.kills - a.kills); }

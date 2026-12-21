@@ -275,6 +275,28 @@ function rockGeo() {
 function domeGeo(r) { const pts = []; for (let i = 0; i <= 10; i++) { const t = i / 10, a = t * Math.PI / 2; pts.push(new THREE.Vector2(Math.max(0.001, r * Math.cos(a) * (1 + 0.25 * Math.sin(a * 2))), r * Math.sin(a) * 1.25)); } pts.push(new THREE.Vector2(0.001, r * 1.55)); return smooth(new THREE.LatheGeometry(pts, 14)); }
 
 // ---------- ساخت باغ ----------
+// ---------- محو شدن چیزهای بلندی که جلوی گروه بازیکن را می‌گیرند ----------
+// روی صفحه: هر تکه‌ای که نزدیک به جای گروه دیده شود و از گروه به دوربین نزدیک‌تر باشد، با الگوی بِیِر نرم شفاف می‌شود
+// (مرکز تقریباً کامل باز، لبه‌ها نرم) تا شکل درخت دیده شود ولی بازیکن همیشه پیدا باشد.
+const OCCL_FN = `varying vec4 vOC; varying vec4 vFC; varying vec2 vPM;
+float occB2(vec2 a) { a = floor(a); return fract(dot(a, vec2(0.5, a.y * 0.75))); }
+float occB4(vec2 a) { return occB2(0.5 * a) * 0.25 + occB2(a); }
+`;
+const OCCL_TEST = `if (uFocus.z > -900.0 && vFC.w > 0.0) {
+        vec2 sn = vOC.xy / vOC.w - vFC.xy / vFC.w; sn.x *= vPM.x;
+        float r = (uFocus.y + 2.3) * vPM.y / vFC.w;
+        sn.y -= r * 0.25;
+        float d = length(sn) / r, nearer = vFC.w - vOC.w;
+        float a = (1.0 - smoothstep(0.45, 1.0, d)) * smoothstep(0.4, 1.6, nearer) * 0.88;
+        if (occB4(gl_FragCoord.xy) < a) discard;
+      }`;
+function occlVert(sh) {
+  sh.vertexShader = 'uniform vec3 uFocus; varying vec4 vOC; varying vec4 vFC; varying vec2 vPM;\n' + sh.vertexShader.replace('#include <project_vertex>', '#include <project_vertex>\n vOC = gl_Position; vPM = vec2(projectionMatrix[1][1] / projectionMatrix[0][0], projectionMatrix[1][1]); vFC = projectionMatrix * viewMatrix * vec4(uFocus.x, 0.9, uFocus.z, 1.0);');
+}
+function occlude(sh, focus) {
+  sh.uniforms.uFocus = focus; occlVert(sh);
+  sh.fragmentShader = 'uniform vec3 uFocus;\n' + OCCL_FN + sh.fragmentShader.replace('void main() {', 'void main() {\n      ' + OCCL_TEST);
+}
 export function buildGarden(world, LOW, theme = 'bagh') {
   TH = THEMES[theme] || THEMES.bagh; const KV = TH.tall === 'palm';
   const Rr = RULES.arenaR, L = layout(), tick = [];
@@ -338,15 +360,8 @@ export function buildGarden(world, LOW, theme = 'bagh') {
   const folM = lam({ vertexColors: true });
   // درخت‌هایی که جلوی گروه بازیکن را می‌گیرند شطرنجی و نیمه‌شفاف می‌شوند (فقط بخش بلند، نه بوته‌ها)
   const focus = { value: new THREE.Vector3(0, 0, -999) }; world.userData.focus = focus.value;
-  folM.onBeforeCompile = sh => {
-    sh.uniforms.uFocus = focus;
-    sh.vertexShader = 'varying vec3 vWP;\n' + sh.vertexShader.replace('#include <project_vertex>', '#include <project_vertex>\n vec4 wq = vec4(transformed, 1.0);\n#ifdef USE_INSTANCING\n wq = instanceMatrix * wq;\n#endif\n vWP = (modelMatrix * wq).xyz;');
-    sh.fragmentShader = 'uniform vec3 uFocus; varying vec3 vWP;\n' + sh.fragmentShader.replace('void main() {', `void main() {
-      vec2 dd = vWP.xz - uFocus.xz;
-      if (dd.y > -0.7 && dd.y < 5.5 && abs(dd.x) < uFocus.y + dd.y * 0.2 && vWP.y > max(1.1, dd.y * 1.25 - 0.9)) {
-        vec2 f = mod(floor(gl_FragCoord.xy), 2.0); if (f.x == f.y) discard;
-      }`);
-  };
+  folM.onBeforeCompile = sh => { occlude(sh, focus); };
+  folM.customProgramCacheKey = () => 'occl';
   for (let v = 0; v < 3; v++) { const list = L.cypress.filter(c => c.v === v); if (list.length) world.add(inst(KV ? palmGeo(v, 4.0 + v * 0.5) : cypressGeo(v), folM, list, c => [c.x, 0, c.z, c.k, rnd() * TAU])); }
   // ردیف سرو بیرون دیوار
   const NOC = Math.round(72 * Rr / 36), outC = []; for (let i = 0; i < NOC; i++) { const a = i / NOC * TAU; outC.push({ x: Math.cos(a) * (Rr + 3), z: Math.sin(a) * (Rr + 3), k: 1.05 + rnd() * 0.3 }); }
@@ -448,11 +463,11 @@ export function buildGarden(world, LOW, theme = 'bagh') {
     const ditherM = m => { m.onBeforeCompile = sh => {
       sh.uniforms.uFocus = focus;
       sh.vertexShader = 'varying vec3 vWP; varying vec2 vPC;\n' + sh.vertexShader.replace('#include <project_vertex>', '#include <project_vertex>\n vWP = (modelMatrix * vec4(transformed, 1.0)).xyz; vPC = modelMatrix[3].xz;');
-      sh.fragmentShader = 'uniform vec3 uFocus; varying vec3 vWP; varying vec2 vPC;\n' + sh.fragmentShader.replace('void main() {', `void main() {
+      sh.fragmentShader = 'uniform vec3 uFocus; varying vec3 vWP; varying vec2 vPC;\n' + OCCL_FN + sh.fragmentShader.replace('void main() {', `void main() {
       vec2 dd = vWP.xz - uFocus.xz; vec2 dp = uFocus.xz - vPC;
       vec2 f = mod(floor(gl_FragCoord.xy), 2.0);
       if (dp.x * dp.x + (dp.y + 1.0) * (dp.y + 1.0) < ${((PAV_R + 4.6) ** 2).toFixed(2)}) { if (f.x + f.y < 1.5) discard; }   // زیر کوشک: سه‌چهارم شفاف
-      else if (dd.y > -0.7 && dd.y < 5.5 && abs(dd.x) < uFocus.y + dd.y * 0.2 && f.x == f.y) discard;`); }; m.customProgramCacheKey = () => 'roofDither'; return m; };
+      else { ${OCCL_TEST} }`); occlVert(sh); }; m.customProgramCacheKey = () => 'roofDither'; return m; };
     const plat = new THREE.ExtrudeGeometry(oct(PAV_R), { depth: 0.24, bevelEnabled: true, bevelSize: 0.06, bevelThickness: 0.06, bevelSegments: 1 }).rotateX(-Math.PI / 2);
     const step = new THREE.ExtrudeGeometry(oct(PAV_R + 0.45), { depth: 0.1, bevelEnabled: false }).rotateX(-Math.PI / 2);
     const colG = mergeGeometries([new THREE.CylinderGeometry(0.13, 0.15, 2.3, 10).translate(0, 1.25, 0), new THREE.CylinderGeometry(0.22, 0.22, 0.16, 10).translate(0, 0.18, 0), new THREE.CylinderGeometry(0.24, 0.16, 0.22, 10).translate(0, 2.45, 0)].map(g => { g.deleteAttribute('uv'); return g.toNonIndexed(); }));
