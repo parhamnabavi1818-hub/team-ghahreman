@@ -15,6 +15,7 @@ import { initLoot, makeLoot, teamRingTex } from './loot.js';
 import { P, save, MODES, NEED_CARDS, NEED_COINS, canUp, upgrade, isMax, levels, avgLv, mul, reward, ROAD, CHEST_FA, title, claimed, claimable, claim, QUESTS, daily, questTick, questReady, questClaim, questLeft } from './profile.js';
 import { POOL_R } from './layout.js';
 import { play as sound, music, setOn } from './audio.js';
+import { makePost } from './post.js';
 
 const $ = id => document.getElementById(id);
 const Q = new URLSearchParams(location.search);
@@ -30,7 +31,7 @@ function perfTick(dt) {
   PERF.sum += dt; PERF.n++; if ((PERF.t += dt) < 1.5) return;
   const ft = PERF.sum / PERF.n; PERF.t = PERF.sum = PERF.n = 0;
   if (ft > 1 / 50 && PR > 0.85) { PR = Math.max(0.85, PR - 0.2); PERF.up = 0; renderer.setPixelRatio(PR); resize(); }
-  else if (ft > 1 / 45 && PR <= 0.85 && !PERF.lite && ++PERF.slow >= 2) { PERF.lite = 1; world.userData.lite?.(); renderer.shadowMap.autoUpdate = false; }   // پله‌ی دوم: جزئیات ریز کم، سایه یک فریم در میان
+  else if (ft > 1 / 45 && PR <= 0.85 && !PERF.lite && ++PERF.slow >= 2) { PERF.lite = 1; POST.lite = true; world.userData.lite?.(); renderer.shadowMap.autoUpdate = false; }   // پله‌ی دوم: جزئیات ریز کم، سایه یک فریم در میان
   else if (ft <= 1 / 45) PERF.slow = 0;
   else if (ft < 1 / 58 && PR < PR_MAX && ++PERF.up >= 4) { PR = Math.min(PR_MAX, PR + 0.1); PERF.up = 0; renderer.setPixelRatio(PR); resize(); }
   if (Q.has('fps')) $('timer').title = (1 / ft).toFixed(0) + 'fps pr ' + PR.toFixed(2);
@@ -49,7 +50,8 @@ Object.assign(sun.shadow.camera, { left: -SH, right: SH, top: SH, bottom: -SH, n
 sun.shadow.bias = -0.0005; sun.shadow.normalBias = 0.035; scene.add(sun, sun.target);
 function placeSun(x, z) { const st = SH * 2 / sun.shadow.mapSize.x; x = Math.round(x / st) * st; z = Math.round(z / st) * st; sun.target.position.set(x, 0, z); sun.position.set(x + SUN.x, SUN.y, z + SUN.z); }
 placeSun(0, 0);
-function resize() { const w = innerWidth, h = innerHeight; renderer.setSize(w, h, false); camera.aspect = w / h; camera.fov = w < h ? 52 : 40; camera.updateProjectionMatrix(); }
+function resize() { const w = innerWidth, h = innerHeight; renderer.setSize(w, h, false); camera.aspect = w / h; camera.fov = w < h ? 52 : 40; camera.updateProjectionMatrix(); POST?.setSize(); }
+const POST = makePost(renderer, LOW); POST.on = !Q.has('nopost');
 addEventListener('resize', resize); resize();
 
 const toonMat = (c, extra = {}) => { const m = new THREE.MeshToonMaterial(Object.assign({ color: c }, extra)); return m; };
@@ -64,6 +66,7 @@ function useMap(k) {
   for (const [n, g] of Object.entries(MAPG)) g.visible = n === k;
   world.userData = MAPG[k].userData; CURMAP = k;
   const T = THEMES[k]; scene.background.set(T.sky); scene.fog.color.set(T.fog); HEMI.color.set(T.hemi); HEMI.groundColor.set(T.hemiG); sun.color.set(T.sun);
+  POST.U.uWarm.value = T.warm ?? 1; POST.U.uSat.value = T.sat ?? 1.12;
 }
 const mapOf = seed => MAPS[(seed >>> 3) % MAPS.length];
 useMap(Q.get("map") || "bagh");
@@ -166,7 +169,9 @@ function useProxy(body) {
 }
 // ---------- نمایش یگان‌ها ----------
 const VIEW = new Map();   // id → {root, mixer, acts, cur, ...}
-const blobG = new THREE.CircleGeometry(0.55, 16), blobM = new THREE.MeshBasicMaterial({ color: '#1a2a10', transparent: true, opacity: 0.16, depthWrite: false });
+// سایه‌ی تماسی نرم زیر پاها (لبه‌ی محو، نه دایره‌ی تخت)
+const blobT = (() => { const c = document.createElement('canvas'); c.width = c.height = 64; const g = c.getContext('2d'), gr = g.createRadialGradient(32, 32, 0, 32, 32, 32); gr.addColorStop(0, 'rgba(255,255,255,1)'); gr.addColorStop(0.45, 'rgba(255,255,255,0.75)'); gr.addColorStop(1, 'rgba(255,255,255,0)'); g.fillStyle = gr; g.fillRect(0, 0, 64, 64); return new THREE.CanvasTexture(c); })();
+const blobG = new THREE.PlaneGeometry(1.5, 1.5), blobM = new THREE.MeshBasicMaterial({ color: '#10200a', alphaMap: blobT, transparent: true, opacity: 0.5, depthWrite: false });
 const ringG = new THREE.PlaneGeometry(1.5, 1.5);
 function makeUnit(u) {
   const isHero = u.kind === 'hero', info = isHero ? HEROES[u.key] : FOES[u.key], mk = ASSET[info.model] ? info.model : info.fb, src = ASSET[mk];
@@ -301,7 +306,7 @@ function jarUp(e) { const J = JR[e.id]; if (!J) return; J.m.visible = true; J.po
 function makeChest(ch) {
   const g = new THREE.Group(), k = chestType(ch.id), W = 1.85;
   const sp = new THREE.Sprite(new THREE.SpriteMaterial({ map: chestTex(k), transparent: true, alphaTest: 0.2 })); sp.center.set(0.5, 0.07); sp.scale.set(W, W * CH_ASPECT[k], 1);
-  const shadow = new THREE.Mesh(blobG, new THREE.MeshBasicMaterial({ color: '#1a2a10', transparent: true, opacity: 0.32, depthWrite: false })); shadow.rotation.x = -Math.PI / 2; shadow.position.y = 0.05; shadow.scale.set(1.5, 1.1, 1);
+  const shadow = new THREE.Mesh(blobG, new THREE.MeshBasicMaterial({ color: '#10200a', alphaMap: blobT, transparent: true, opacity: 0.55, depthWrite: false })); shadow.rotation.x = -Math.PI / 2; shadow.position.y = 0.05; shadow.scale.set(1.5, 1.1, 1);
   const glow = new THREE.Mesh(new THREE.PlaneGeometry(3.4, 3.4).rotateX(-Math.PI / 2), new THREE.MeshBasicMaterial({ map: CHEST.glowT, transparent: true, depthWrite: false, opacity: 0.7 })); glow.position.y = 0.06;
   g.add(glow, shadow, sp); g.position.set(ch.x, 0, ch.z);
   scene.add(g); CH[ch.id] = { k, g, sp, W, asp: CH_ASPECT[k], glow, shadow, openT: -1, popT: -1, spT: Math.random(), ph: Math.random() * 6 };
@@ -611,8 +616,8 @@ function frame(now) {
   if (frame.freeze) return;   // برای عکس‌گیری آزمون: دوربین دستی
   const dt = Math.min(0.05, (now - last) / 1000 || 0.016); last = now;
   if (!document.hidden && !Q.has('shot')) perfTick(dt);
-  if (POD.on) { podFrame(dt, now); renderer.render(scene, camera); return; }
-  if (STG.on) { stageFrame(dt, now); renderer.render(scene, camera); return; }
+  if (POD.on) { podFrame(dt, now); POST.render(scene, camera); return; }
+  if (STG.on) { stageFrame(dt, now); POST.render(scene, camera); return; }
   if (sim && started && !paused) {
     const me = sim.players[MEI];
     if (NET) netStep(dt, me);
@@ -722,7 +727,7 @@ function frame(now) {
   if (bannerT > 0 && (bannerT -= dt) <= 0) $('banner').classList.remove('on');
   if (toastT > 0 && (toastT -= dt) <= 0) $('toast').classList.remove('on');
   if (PERF.lite) renderer.shadowMap.needsUpdate = (PERF.f ^= 1) === 1;
-  renderer.render(scene, camera);
+  POST.render(scene, camera);
 }
 
 // ---------- صحنه‌ی منو: قهرمان انتخابی روی سکوی کاشی کنار حوض ----------

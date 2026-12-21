@@ -9,10 +9,10 @@ import { layout, MID, MID2, POOL_R, PAVS, PAV_R } from './layout.js';
 const TAU = Math.PI * 2;
 // تم نقشه: همان چیدمان (مانع‌ها و جای صندوقچه‌ها یکی است)، ظاهر متفاوت
 export const THEMES = {
-  bagh: { fa: 'باغ چهارباغ', ground: ['#5cbf38', '#b4e64e', '#2f8f2e'], edge: '#2e7f2a', out: '#4f8a35', tall: 'cypress', blade: ['#6aae3f', '#d8f58e'], tufts: 1, daisy: ['#fffaf0', '#ffe066', '#ff9ec4'], flowers: 1, fly: true,
+  bagh: { fa: 'باغ چهارباغ', ground: ['#45a03a', '#86c44c', '#287434'], edge: '#2a7230', out: '#4f8a35', tall: 'cypress', blade: ['#6aae3f', '#d8f58e'], tufts: 1, daisy: ['#fffaf0', '#ffe066', '#ff9ec4'], flowers: 1, fly: true,
     sky: '#9fd6f2', fog: '#a9dcf2', hemi: '#e4f2ff', hemiG: '#5f8f3a', sun: '#ffeccc' },
   kavir: { fa: 'کاروانسرای کویر', ground: ['#e9bf7c', '#f6dfa8', '#cf9d5c'], edge: '#c08f55', out: '#e2b070', tall: 'palm', blade: ['#9c8a45', '#e8d98e'], tufts: 0.3, daisy: ['#b9a588', '#dccbaa', '#8f7d63'], flowers: 0.22, fly: false,
-    sky: '#b9def0', fog: '#efd6a6', hemi: '#fff1dc', hemiG: '#b8875a', sun: '#ffe0aa' },
+    sky: '#b9def0', fog: '#efd6a6', hemi: '#fff1dc', hemiG: '#b8875a', sun: '#ffe0aa', warm: 0.15, sat: 0.98 },
   barf: { fa: 'دامنه‌ی دماوند', ground: ['#eef4fb', '#ffffff', '#cddcec'], edge: '#aebfd3', out: '#e3ebf5', tall: 'cypress', blade: ['#7f9f8e', '#dcefe6'], tufts: 0.22, daisy: ['#ffffff', '#d6ebff', '#a9d2ff'], flowers: 0.18, fly: false, snow: true,
     sky: '#bcd8ef', fog: '#dde9f5', hemi: '#eef6ff', hemiG: '#8fa6bf', sun: '#fff2e2' },
 };
@@ -278,7 +278,7 @@ function domeGeo(r) { const pts = []; for (let i = 0; i <= 10; i++) { const t = 
 // ---------- محو شدن چیزهای بلندی که جلوی گروه بازیکن را می‌گیرند ----------
 // روی صفحه: هر تکه‌ای که نزدیک به جای گروه دیده شود و از گروه به دوربین نزدیک‌تر باشد، با الگوی بِیِر نرم شفاف می‌شود
 // (مرکز تقریباً کامل باز، لبه‌ها نرم) تا شکل درخت دیده شود ولی بازیکن همیشه پیدا باشد.
-const OCCL_FN = `varying vec4 vOC; varying vec4 vFC; varying vec2 vPM;
+const OCCL_FN = `varying vec4 vOC; varying vec4 vFC; varying vec2 vPM; varying float vOY;
 float occB2(vec2 a) { a = floor(a); return fract(dot(a, vec2(0.5, a.y * 0.75))); }
 float occB4(vec2 a) { return occB2(0.5 * a) * 0.25 + occB2(a); }
 `;
@@ -287,15 +287,39 @@ const OCCL_TEST = `if (uFocus.z > -900.0 && vFC.w > 0.0) {
         float r = (uFocus.y + 2.3) * vPM.y / vFC.w;
         sn.y -= r * 0.25;
         float d = length(sn) / r, nearer = vFC.w - vOC.w;
-        float a = (1.0 - smoothstep(0.45, 1.0, d)) * smoothstep(0.4, 1.6, nearer) * 0.88;
+        float a = (1.0 - smoothstep(0.45, 1.0, d)) * smoothstep(0.4, 1.6, nearer) * smoothstep(1.0, 1.7, vOY) * 0.88;
         if (occB4(gl_FragCoord.xy) < a) discard;
       }`;
 function occlVert(sh) {
-  sh.vertexShader = 'uniform vec3 uFocus; varying vec4 vOC; varying vec4 vFC; varying vec2 vPM;\n' + sh.vertexShader.replace('#include <project_vertex>', '#include <project_vertex>\n vOC = gl_Position; vPM = vec2(projectionMatrix[1][1] / projectionMatrix[0][0], projectionMatrix[1][1]); vFC = projectionMatrix * viewMatrix * vec4(uFocus.x, 0.9, uFocus.z, 1.0);');
+  sh.vertexShader = 'uniform vec3 uFocus; varying vec4 vOC; varying vec4 vFC; varying vec2 vPM; varying float vOY;\n' + sh.vertexShader.replace('#include <project_vertex>', '#include <project_vertex>\n { vec4 oy = vec4(transformed, 1.0);\n#ifdef USE_INSTANCING\n oy = instanceMatrix * oy;\n#endif\n vOY = (modelMatrix * oy).y; }\n vOC = gl_Position; vPM = vec2(projectionMatrix[1][1] / projectionMatrix[0][0], projectionMatrix[1][1]); vFC = projectionMatrix * viewMatrix * vec4(uFocus.x, 0.9, uFocus.z, 1.0);');
 }
 function occlude(sh, focus) {
   sh.uniforms.uFocus = focus; occlVert(sh);
   sh.fragmentShader = 'uniform vec3 uFocus;\n' + OCCL_FN + sh.fragmentShader.replace('void main() {', 'void main() {\n      ' + OCCL_TEST);
+}
+// ---------- شاخ‌وبرگ نقاشی‌وار: خوشه‌های برگ (نویز سه‌بعدی در جای جهان)، پایین تیره‌تر، نور لبه‌ی آسمانی ----------
+const LEAF_FN = `varying vec3 vLW;
+float lh(vec3 p) { p = fract(p * 0.3183099 + 0.1); p *= 17.0; return fract(p.x * p.y * p.z * (p.x + p.y + p.z)); }
+float ln(vec3 x) { vec3 i = floor(x), f = fract(x); f = f * f * (3.0 - 2.0 * f);
+  return mix(mix(mix(lh(i), lh(i + vec3(1, 0, 0)), f.x), mix(lh(i + vec3(0, 1, 0)), lh(i + vec3(1, 1, 0)), f.x), f.y),
+             mix(mix(lh(i + vec3(0, 0, 1)), lh(i + vec3(1, 0, 1)), f.x), mix(lh(i + vec3(0, 1, 1)), lh(i + vec3(1, 1, 1)), f.x), f.y), f.z); }
+`;
+function leafy(sh, snow) {
+  sh.vertexShader = 'varying vec3 vLW;\n' + sh.vertexShader.replace('#include <project_vertex>', '#include <project_vertex>\n { vec4 lw = vec4(transformed, 1.0);\n#ifdef USE_INSTANCING\n lw = instanceMatrix * lw;\n#endif\n vLW = (modelMatrix * lw).xyz; }');
+  sh.fragmentShader = LEAF_FN + sh.fragmentShader
+    .replace('#include <color_fragment>', `#include <color_fragment>
+      float leafH = ln(vLW * 2.6) * 0.62 + ln(vLW * 6.1 + 7.0) * 0.38;
+      { float n = leafH;
+        float clump = smoothstep(0.32, 0.72, n);
+        diffuseColor.rgb *= mix(0.74, 1.1, clump) * mix(0.68, 1.0, smoothstep(0.0, 2.4, vLW.y));
+        ${snow ? '' : 'diffuseColor.rgb = mix(diffuseColor.rgb, diffuseColor.rgb * vec3(1.06, 1.1, 0.8), clump * 0.5);'} }`)
+    .replace('#include <normal_fragment_maps>', `#include <normal_fragment_maps>
+      { vec3 sx = dFdx(-vViewPosition), sy = dFdy(-vViewPosition); float hx = dFdx(leafH), hy = dFdy(leafH);
+        vec3 r1 = cross(sy, normal), r2 = cross(normal, sx); float det = dot(sx, r1);
+        vec3 gr = sign(det) * (hx * r1 + hy * r2); normal = normalize(abs(det) * normal - gr * 0.4); }`)
+    .replace('#include <emissivemap_fragment>', `#include <emissivemap_fragment>
+      { float fr = 1.0 - clamp(dot(normalize(normal), normalize(vViewPosition)), 0.0, 1.0);
+        totalEmissiveRadiance += diffuseColor.rgb * vec3(0.55, 0.75, 0.9) * pow(fr, 2.6) * 0.9; }`);
 }
 export function buildGarden(world, LOW, theme = 'bagh') {
   TH = THEMES[theme] || THEMES.bagh; const KV = TH.tall === 'palm';
@@ -303,6 +327,13 @@ export function buildGarden(world, LOW, theme = 'bagh') {
 
   // زمین: رنگ نرم با لکه‌های روشن و تیره، بیرون دیوار تیره‌تر
   const S = (Rr + 34) * 2, ground = new THREE.PlaneGeometry(S, S, LOW ? 90 : 150, LOW ? 90 : 150).rotateX(-Math.PI / 2);
+  // سایه‌ی نرم محیطی (AO) زیر درخت‌ها، بوته‌ها و سنگ‌ها: زمین دور پایه‌ها تیره‌تر تا چیزها روی زمین بنشینند
+  const AOC = []; for (const c of L.cypress) AOC.push([c.x, c.z, 1.5 * c.k, 0.34]); for (const b of L.bushes) AOC.push([b.x, b.z, 1.35 * b.k, 0.3]);
+  for (const r of L.rocks) AOC.push([r.x, r.z, 1.1 * r.k, 0.26]); for (const p of L.poms) AOC.push([p.x, p.z, 1.9 * p.k, 0.32]);
+  const AOG = new Map(), aoKey = (i, j) => i * 4096 + j;
+  for (const a of AOC) { const i0 = Math.floor((a[0] - a[2] * 1.8) / 4), i1 = Math.floor((a[0] + a[2] * 1.8) / 4), j0 = Math.floor((a[1] - a[2] * 1.8) / 4), j1 = Math.floor((a[1] + a[2] * 1.8) / 4);
+    for (let i = i0; i <= i1; i++) for (let j = j0; j <= j1; j++) { const k = aoKey(i, j); (AOG.get(k) || AOG.set(k, []).get(k)).push(a); } }
+  const aoAt = (x, z) => { let o = 1; for (const a of AOG.get(aoKey(Math.floor(x / 4), Math.floor(z / 4))) || []) { const d2 = ((x - a[0]) ** 2 + (z - a[1]) ** 2) / (a[2] * a[2]); if (d2 < 3.3) o *= 1 - a[3] * Math.exp(-d2 * 1.1); } return o; };
   paint(ground, (x, y, z) => {
     const r = Math.hypot(x, z), n = fbm(x * 0.06, 0, z * 0.06), n2 = fbm(x * 0.2 + 9, 1, z * 0.2);
     // چمن پررنگ با لکه‌های درشت زرد-سبز و سبز تیره
@@ -310,7 +341,9 @@ export function buildGarden(world, LOW, theme = 'bagh') {
     // لبه‌ی تیره‌تر کنار خیابان‌ها تا شکل‌ها خوانا شوند
     if (r < Rr && !L.onPath(x, z, 0) && L.onPath(x, z, 0.9)) C.lerp(C2.set(TH.edge), 0.45);
     if (r > Rr + 0.5) C.lerp(C2.set(TH.out), Math.min(1, (r - Rr) / 6));
-    return C;
+    // رگه‌های ریز نقاشی‌وار و سایه‌ی محیطی
+    const n3 = fbm(x * 0.45 + 3, 2, z * 0.45); C.multiplyScalar(0.94 + n3 * 0.12);
+    return C.multiplyScalar(aoAt(x, z));
   });
   const gm = new THREE.Mesh(ground, lam({ vertexColors: true, map: KV ? sandDetail() : TH.snow ? snowDetail() : grassDetail() })); gm.material.map.repeat.set(S / 5, S / 5); gm.receiveShadow = true; world.add(gm);
 
@@ -360,8 +393,8 @@ export function buildGarden(world, LOW, theme = 'bagh') {
   const folM = lam({ vertexColors: true });
   // درخت‌هایی که جلوی گروه بازیکن را می‌گیرند شطرنجی و نیمه‌شفاف می‌شوند (فقط بخش بلند، نه بوته‌ها)
   const focus = { value: new THREE.Vector3(0, 0, -999) }; world.userData.focus = focus.value;
-  folM.onBeforeCompile = sh => { occlude(sh, focus); };
-  folM.customProgramCacheKey = () => 'occl';
+  const SNOWY = TH.snow ? 1 : 0; folM.onBeforeCompile = sh => { occlude(sh, focus); leafy(sh, SNOWY); };
+  folM.customProgramCacheKey = () => 'occl-leaf' + SNOWY;
   for (let v = 0; v < 3; v++) { const list = L.cypress.filter(c => c.v === v); if (list.length) world.add(inst(KV ? palmGeo(v, 4.0 + v * 0.5) : cypressGeo(v), folM, list, c => [c.x, 0, c.z, c.k, rnd() * TAU])); }
   // ردیف سرو بیرون دیوار
   const NOC = Math.round(72 * Rr / 36), outC = []; for (let i = 0; i < NOC; i++) { const a = i / NOC * TAU; outC.push({ x: Math.cos(a) * (Rr + 3), z: Math.sin(a) * (Rr + 3), k: 1.05 + rnd() * 0.3 }); }
