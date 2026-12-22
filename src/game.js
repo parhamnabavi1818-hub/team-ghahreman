@@ -4,7 +4,7 @@ import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import * as SkeletonUtils from 'three/addons/utils/SkeletonUtils.js';
 import { mergeGeometries as mergeGeo } from 'three/addons/utils/BufferGeometryUtils.js';
 import { Match } from './sim.js';
-import { api, register, hasId, ID, NetMatch } from './net.js';
+import { api, register, hasId, ID, NetMatch, BASE as MPBASE } from './net.js';
 import { buildGarden, rbox, paint, solid, THEMES, setEnv, ENV_TEX } from './garden.js';
 import { initFX, updateFX, hitSpark, dust, poof, burst, coinFountain, pillar } from './fx.js';
 import { HEROES, HERO_KEYS, FOES, GOLD, RULES, fa } from './data.js';
@@ -471,7 +471,19 @@ async function checkApk() {
     }
   } catch (e) { }
 }
-if (window.TGApp) { setTimeout(checkApk, 5000); setInterval(checkApk, 600000); }
+// نسخه‌ی فروشگاه (بازار/مایکت): به‌روزرسانی فقط از خود فروشگاه، بدون پیشنهاد فایل بیرونی
+const STORE = (() => { try { return (window.TGApp && TGApp.store && TGApp.store()) || ''; } catch (e) { return ''; } })();
+if (window.TGApp && !STORE) { setTimeout(checkApk, 5000); setInterval(checkApk, 600000); }
+// سرور چندنفره در دسترس است؟ اگر نه، نبرد آنلاین «به‌زودی» و برگه‌ی دوستان یک پیام ساده نشان می‌دهد
+let MPOK = true;
+async function probeMP() {
+  let ok = false;
+  try { const ctl = new AbortController(), tm = setTimeout(() => ctl.abort(), 7000); const r = await fetch(MPBASE + 'me', { method: 'POST', headers: { 'Content-Type': 'text/plain' }, body: '{}', signal: ctl.signal, cache: 'no-store' }); clearTimeout(tm);
+    const d = await r.json().catch(() => ({})); ok = r.status < 500 && r.status !== 404 && !(d && d.error === 'auth') && ('err' in d || r.ok); } catch (e) { }
+  MPOK = ok; MODES.online.soon = !ok;
+  if (!ok && P.mode === 'online') { P.mode = 'classic'; save(); }
+  try { renderMenu(); renderSoc(); } catch (e) { }
+}
 if (VER) { setTimeout(checkVer, 4000); setInterval(checkVer, 180000); document.addEventListener('visibilitychange', () => { if (!document.hidden) checkVer(); }); }
 function toScreen(x, y, z) { v3.set(x, y, z).project(camera); return [(v3.x + 1) / 2 * innerWidth, (1 - v3.y) / 2 * innerHeight, v3.z < 1]; }
 function floatText(x, y, z, txt, cls) { if (tags.childElementCount > 60) return; const [sx, sy, ok] = toScreen(x, y, z); if (!ok) return; const d = document.createElement('div'); d.className = 'dmg ' + (cls || ''); d.textContent = txt; d.style.left = sx + 'px'; d.style.top = sy + 'px'; tags.appendChild(d); setTimeout(() => d.remove(), 800); }
@@ -519,7 +531,7 @@ const VIB = { merge: 60, bad: 40, chest: 20, slam: 25 };
 // صدا با بلندی متناسب با فاصله از سر تیم من (x,z اختیاری)
 function sfx(k, x, z, v = 1) {
   if (QUIET) return;
-  try { if (window.TGApp && VIB[k]) TGApp.vibrate(VIB[k]); } catch (e) { }
+  try { if (window.TGApp && VIB[k] && setv('shake')) TGApp.vibrate(VIB[k]); } catch (e) { }
   let a = v; if (x !== undefined && sim) { const me = sim.players[MEI]; const d = Math.hypot(x - me.x, z - me.z); a *= d < 5 ? 1 : Math.max(0, 1 - (d - 5) / 15); }
   try { sound(k, a); } catch (e) { }
 }
@@ -969,7 +981,8 @@ function renderSoc() {
   const el = $('flist'); if ($('fr').classList.contains('hide')) return;
   const keep = {}; el.querySelectorAll('input').forEach(i => keep[i.id] = [i.value, document.activeElement === i]);
   let h = '';
-  if (!hasId()) h = `<p class="fhint">یک نام برای خودت انتخاب کن؛ دوستانت با همین نام پیدایت می‌کنند و به گروه دعوتت می‌کنند.</p><div class="frow2"><input id="fName" maxlength="16" placeholder="نام بازیکن (۲ تا ۱۶ حرف)" autocomplete="off"><button class="btn sm" data-a="reg">ثبت</button></div><p class="ferr">${esc(SOC.err)}</p>`;
+  if (!MPOK) h = '<p class="fhint">بازی با دوستان به‌زودی فعال می‌شود. فعلاً نبردهای کلاسیک، سریع و شکار دیو را بازی کن؛ ربات‌ها هم‌بازی تو هستند.</p>';
+  else if (!hasId()) h = `<p class="fhint">یک نام برای خودت انتخاب کن؛ دوستانت با همین نام پیدایت می‌کنند و به گروه دعوتت می‌کنند.</p><div class="frow2"><input id="fName" maxlength="16" placeholder="نام بازیکن (۲ تا ۱۶ حرف)" autocomplete="off"><button class="btn sm" data-a="reg">ثبت</button></div><p class="ferr">${esc(SOC.err)}</p>`;
   else {
     const d = SOC.d;
     h = `<div class="fme"><span>نام تو</span><b>${esc(ID.name)}</b><button class="sm2" data-a="copy">رونوشت</button></div>
@@ -1098,12 +1111,14 @@ function openReward(out) {
   $('oGo').onclick = () => { o.classList.add('hide'); sfx('click'); };
 }
 // تنظیمات: موسیقی، صدا، لرزش صفحه — ذخیره در پروفایل
-const SETS = [['mus', 'موسیقی', 'آهنگ دستگاه شور در منو و نبرد'], ['sfx', 'صداها', 'ضربه، سکه، کرنا و…'], ['shake', 'لرزش دوربین', 'تکان صفحه در ضربه‌های سنگین']];
+const SETS = [['mus', 'موسیقی', 'آهنگ دستگاه شور در منو و نبرد'], ['sfx', 'صداها', 'ضربه، سکه، کرنا و…'], ['shake', 'لرزش', 'تکان صفحه و لرزش گوشی در ضربه‌های سنگین']];
 const setv = k => P[k] !== false;
 function applySets() { setOn('mus', setv('mus')); setOn('sfx', setv('sfx')); }
 function renderSets() {
   const l = $('slist'); l.innerHTML = '';
   for (const [k, t, d] of SETS) { const b = document.createElement('div'); b.className = 'tg' + (setv(k) ? ' on' : ''); b.innerHTML = `<div>${t}<small>${d}</small></div><span class="sw"></span>`; b.onclick = () => { P[k] = !setv(k); save(); applySets(); b.classList.toggle('on', setv(k)); sfx('click'); }; l.appendChild(b); }
+  const pv = document.createElement('div'); pv.className = 'tg lnk'; pv.innerHTML = '<div>حریم خصوصی<small>چه چیزی نگه داشته می‌شود</small></div><span>‹</span>';
+  pv.onclick = () => { sfx('click'); $('priv').classList.remove('hide'); $('privF').src = 'privacy.html'; }; l.appendChild(pv);
 }
 function renderModes() {
   const l = $('mlist'); l.innerHTML = '';
@@ -1113,6 +1128,7 @@ function renderModes() {
 // ---------- شروع ----------
 (async () => {
   await loadAll(p => { $('loadBar').firstElementChild.style.width = Math.round(p * 100) + '%'; });
+  probeMP();
   $('loading').classList.add('hide');
   if (!Q.has('hero')) startKey = P.sel;
   $('mGo').onclick = async () => {
@@ -1122,6 +1138,7 @@ function renderModes() {
     sfx('horn', undefined, undefined, 0.7); hideMenu(); startKey = P.sel; newMatch();
   };
   $('flist').onclick = socClick;
+  $('privX').onclick = () => { $('priv').classList.add('hide'); sfx('click'); };
   $('flist').onkeydown = e => { if (e.key === 'Enter') { const b = e.target.parentElement.querySelector('button[data-a]'); if (b) b.click(); } };
   $('invY').onclick = () => { if (SOC.inv) joinParty(SOC.inv.n); };
   $('invN').onclick = () => { $('invp').classList.add('hide'); if (SOC.inv) api('pdeny', { name: SOC.inv.n }); };
@@ -1142,5 +1159,5 @@ function renderModes() {
     freeze(v) { frame.freeze = v; }, pick: showPick, post: POST,
     ff(sec) { if (!sim || NET) return; QUIET = true; for (let i = 0; i < sec * 30 && started; i++) { snapPrev(); sim.step(1 / 30); handleEvents(); } QUIET = false; flushFx(); return sim.t; },   // آزمون: جلو بردن سریع مسابقه
     pause(v) { paused = v; if (!v) last = performance.now(); },
-    back() { if (!$('pick').classList.contains('hide')) { return false; } if (started) return true; if (!$('srch').classList.contains('hide')) { stopSearch(true); return true; } if (['heroes', 'modes', 'set', 'road', 'fr', 'qst'].some(x => !$(x).classList.contains('hide'))) { closeSheets(); return true; } if (!$('end').classList.contains('hide')) { $('again').onclick(); return true; } return false; } };
+    back() { if (!$('priv').classList.contains('hide')) { $('priv').classList.add('hide'); return true; } if (!$('pick').classList.contains('hide')) { return false; } if (started) return true; if (!$('srch').classList.contains('hide')) { stopSearch(true); return true; } if (['heroes', 'modes', 'set', 'road', 'fr', 'qst'].some(x => !$(x).classList.contains('hide'))) { closeSheets(); return true; } if (!$('end').classList.contains('hide')) { $('again').onclick(); return true; } return false; } };
 })();
