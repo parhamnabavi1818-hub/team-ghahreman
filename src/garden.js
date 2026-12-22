@@ -11,7 +11,7 @@ const TAU = Math.PI * 2;
 export const THEMES = {
   bagh: { fa: 'باغ چهارباغ', ground: ['#45a03a', '#86c44c', '#287434'], edge: '#2a7230', out: '#4f8a35', tall: 'cypress', blade: ['#6aae3f', '#d8f58e'], tufts: 1, daisy: ['#fffaf0', '#ffe066', '#ff9ec4'], flowers: 1, fly: true,
     sky: '#9fd6f2', fog: '#a9dcf2', hemi: '#e4f2ff', hemiG: '#5f8f3a', sun: '#ffeccc' },
-  kavir: { fa: 'کاروانسرای کویر', ground: ['#e9bf7c', '#f6dfa8', '#cf9d5c'], edge: '#c08f55', out: '#e2b070', tall: 'palm', blade: ['#9c8a45', '#e8d98e'], tufts: 0.3, daisy: ['#b9a588', '#dccbaa', '#8f7d63'], flowers: 0.22, fly: false,
+  kavir: { fa: 'کاروانسرای کویر', ground: ['#e9bf7c', '#f6dfa8', '#cf9d5c'], edge: '#c08f55', out: '#e2b070', tall: 'palm', blade: ['#9c8a45', '#e8d98e'], tufts: 0.3, daisy: ['#f3e6c8', '#fff3da', '#e6d2a8'], flowers: 0.22, fly: false,
     sky: '#b9def0', fog: '#efd6a6', hemi: '#fff1dc', hemiG: '#b8875a', sun: '#ffe0aa', warm: 0.15, sat: 0.98 },
   barf: { fa: 'دامنه‌ی دماوند', ground: ['#eef4fb', '#ffffff', '#cddcec'], edge: '#aebfd3', out: '#e3ebf5', tall: 'cypress', blade: ['#7f9f8e', '#dcefe6'], tufts: 0.22, daisy: ['#ffffff', '#d6ebff', '#a9d2ff'], flowers: 0.18, fly: false, snow: true,
     sky: '#bcd8ef', fog: '#dde9f5', hemi: '#eef6ff', hemiG: '#8fa6bf', sun: '#fff2e2' },
@@ -200,6 +200,21 @@ function cypressGeo(v) {
   const trunk = solid(smooth(new THREE.CylinderGeometry(0.13, 0.19, 0.7, 7)).translate(0, 0.35, 0), '#6b4426');
   return mergeGeometries([g, trunk]);
 }
+// سرو با کارت‌های برگ واقعی: صدها کارت برگ روی دوکِ سرو، نرمالِ کروی برای سایه‌روشن نرم (هسته‌ی تیره‌ی cypressGeo زیرش)
+function cypressCards(v, N = 120) {
+  const H = 3.5 + v * 0.35, ph = v * 1.7, prof = t => t < 0.12 ? 0.36 + t / 0.12 * 0.26 : 0.62 * Math.pow(1 - (t - 0.12) / 0.88, 0.85);
+  const pos = [], nor = [], uv = [], qd = new THREE.Quaternion(), qr = new THREE.Quaternion(), Z = new THREE.Vector3(0, 0, 1), d = new THREE.Vector3(), c = new THREE.Vector3(), w = new THREE.Vector3();
+  for (let i = 0; i < N + v * 14; i++) {
+    const t = Math.pow(rnd(), 0.85) * 0.97, a = rnd() * TAU, r = prof(t) * (0.8 + rnd() * 0.25) * (1 + 0.16 * Math.sin((0.5 + t * H) * 5.5 + a * 3 + ph)), y = 0.5 + t * H;
+    c.set(Math.cos(a) * r, y, Math.sin(a) * r); d.set(Math.cos(a), 0.35 + rnd() * 0.4 - t * 0.2, Math.sin(a)).normalize();
+    qd.setFromUnitVectors(Z, d); qr.setFromAxisAngle(Z, rnd() * TAU); qd.multiply(qr);
+    const sz = (0.42 + 0.5 * prof(t)) * (0.85 + rnd() * 0.3), corners = [[-1, -1, 0, 0], [1, -1, 1, 0], [1, 1, 1, 1], [-1, -1, 0, 0], [1, 1, 1, 1], [-1, 1, 0, 1]];
+    for (const [x, yy, u, vv] of corners) { w.set(x * sz / 2, yy * sz / 2, 0).applyQuaternion(qd).add(c); pos.push(w.x, w.y, w.z); uv.push(u, vv);
+      const nx = w.x, nz = w.z, ny = (w.y - (0.5 + H * 0.42)) * 0.22, l = Math.hypot(nx, ny, nz) || 1; nor.push(nx / l, ny / l + 0.25, nz / l); }
+  }
+  const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.setAttribute('normal', new THREE.Float32BufferAttribute(nor, 3)); g.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2));
+  return g;
+}
 // چنار: تاج پرحجم از چند توده‌ی ناهموار، تنه‌ی روشن خال‌دار
 function planeTreeGeo(v) {
   const parts = [];
@@ -360,6 +375,97 @@ function leafy(sh, snow) {
       { float fr = 1.0 - clamp(dot(normalize(normal), normalize(vViewPosition)), 0.0, 1.0);
         totalEmissiveRadiance += diffuseColor.rgb * vec3(0.55, 0.75, 0.9) * pow(fr, 2.6) * 0.9; }`);
 }
+// ---------- بسته‌ی گیاه و سنگ با بافت واقعی برگ (Quaternius Ultimate Stylized Nature، CC0) ----------
+// game.js پیش از ساخت نقشه setEnv را صدا می‌زند؛ اگر بسته نیامد، همان گیاه‌های ساخته‌شده با کد می‌مانند.
+let ENV = null;
+export const ENV_TEX = ['PineTree_Leaves', 'PineTree_Bark', 'MapleTree_Leaves_BW', 'MapleTree_Leaves', 'MapleTree_Bark', 'NormalTree_Leaves', 'NormalTree_Bark', 'Bush_Leaves', 'Flowers', 'Grass', 'Rocks', 'Rocks_Desert', 'PalmTree_Leaves', 'PalmTree_Trunk', 'BirchTree_Leaves', 'BirchTree_Bark'];
+export const setEnv = e => { ENV = e; };
+const ENVL_FN = `varying vec3 vEW; varying vec3 vEB;
+float eh(vec3 p) { p = fract(p * 0.3183099 + 0.1); p *= 17.0; return fract(p.x * p.y * p.z * (p.x + p.y + p.z)); }
+float en(vec3 x) { vec3 i = floor(x), f = fract(x); f = f * f * (3.0 - 2.0 * f);
+  return mix(mix(mix(eh(i), eh(i + vec3(1, 0, 0)), f.x), mix(eh(i + vec3(0, 1, 0)), eh(i + vec3(1, 1, 0)), f.x), f.y),
+             mix(mix(eh(i + vec3(0, 0, 1)), eh(i + vec3(1, 0, 1)), f.x), mix(eh(i + vec3(0, 1, 1)), eh(i + vec3(1, 1, 1)), f.x), f.y), f.z); }
+`;
+// برگ: پایین تاج و درون آن تیره‌تر (سایه‌ی خودی)، تغییر رنگ خوشه‌ای، نور لبه‌ی آسمان و درخشش پشت‌نور؛ در برف سر برگ‌ها سفید
+function envShade(sh, o) {
+  sh.vertexShader = 'varying vec3 vEW; varying vec3 vEB;\n' + sh.vertexShader.replace('#include <project_vertex>', `#include <project_vertex>
+    { vec4 ew = vec4(transformed, 1.0), eb = vec4(0.0, 0.0, 0.0, 1.0);
+#ifdef USE_INSTANCING
+      ew = instanceMatrix * ew; eb = instanceMatrix * eb;
+#endif
+      vEW = (modelMatrix * ew).xyz; vEB = (modelMatrix * eb).xyz; }`);
+  const leaf = o.leaf, snow = o.snow;
+  sh.fragmentShader = ENVL_FN + sh.fragmentShader
+    .replace('#include <color_fragment>', `#include <color_fragment>
+      { float n = en(vEW * 1.3) * 0.6 + en(vEW * 3.7 + 5.0) * 0.4;
+        vec3 rel = vEW - vEB;
+        ${leaf ? `float hk = clamp(rel.y / ${o.h.toFixed(2)}, 0.0, 1.0);
+        diffuseColor.rgb *= mix(0.62, 1.12, smoothstep(0.05, 0.95, hk)) * mix(0.84, 1.1, n);
+        diffuseColor.rgb = mix(diffuseColor.rgb, diffuseColor.rgb * vec3(1.08, 1.06, 0.78), smoothstep(0.5, 0.8, n) * 0.5);`
+        : `diffuseColor.rgb *= mix(0.88, 1.08, n);`}
+        ${snow ? `vec3 nw0 = inverseTransformDirection(normalize(vNormal), viewMatrix);
+        float sk = ${leaf ? 'clamp(smoothstep(0.0, 0.5, nw0.y) * 0.75 + smoothstep(0.5, 0.72, n) * 0.7, 0.0, 1.0)' : 'smoothstep(0.35, 0.7, nw0.y + (n - 0.5) * 0.5)'};
+        diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.93, 0.96, 1.0), sk * 0.92);` : ''} }`)
+    .replace('#include <emissivemap_fragment>', `#include <emissivemap_fragment>
+      { vec3 nn = normalize(normal), vv = normalize(vViewPosition);
+        float fr = 1.0 - clamp(abs(dot(nn, vv)), 0.0, 1.0);
+        totalEmissiveRadiance += diffuseColor.rgb * vec3(0.5, 0.68, 0.9) * pow(fr, 2.5) * ${leaf ? '0.65' : '0.45'};
+        ${leaf ? 'totalEmissiveRadiance += diffuseColor.rgb * vec3(0.32, 0.36, 0.12) * (gl_FrontFacing ? 0.0 : 1.0);' : ''} }`);
+}
+const ENVM = {};
+// ماده‌ی هر تکه: برگ و گل با برش آلفا و دو رو؛ تنه و سنگ با سبک نقاشی‌وار باغ
+function envMat(part, o, focus) {
+  const mn = part.mat, leaf = /Leaves|Flowers|Grass/.test(mn), tex = (o.swap && o.swap[mn]) || (mn === 'Rock' ? (o.rock || 'Rocks') : mn);
+  const tint = (o.tint && o.tint[mn]) || '#ffffff', snow = TH.snow ? 1 : 0, occ = o.occl ? 1 : 0, h = o.h || 4;
+  const key = [mn, tex, tint, snow, occ, h, o.a2c ? 1 : 0].join('/');
+  if (ENVM[key]) return ENVM[key];
+  const m = new THREE.MeshLambertMaterial({ map: ENV.tex[tex] || null, color: tint, alphaTest: leaf && mn !== 'Grass' ? 0.45 : 0, side: leaf ? THREE.DoubleSide : THREE.FrontSide });
+  if (leaf && o.a2c) m.alphaToCoverage = true;
+  m.onBeforeCompile = sh => { if (occ) occlude(sh, focus); if (!leaf) stylize(sh); envShade(sh, { leaf, snow, h }); };
+  m.customProgramCacheKey = () => 'env' + key;
+  return (ENVM[key] = m);
+}
+// یک مدل بسته برای همه‌ی جاهای فهرست: برای هر ماده یک InstancedMesh
+function envInst(world, name, list, f, o = {}, focus, shadow = true) {
+  const parts = ENV && ENV.parts[name]; if (!parts || !list.length) return [];
+  return parts.map(p => { const im = inst(p.geo, envMat(p, o, focus), list, f, shadow); world.add(im); return im; });
+}
+// کدام مدل کجا: هر نقشه حال‌وهوای خودش
+function envPlan(LOW) {
+  const T = (n, s, sy, h, o) => ({ n, s, sy, h, o: o || {} });
+  const green = { swap: { MapleTree_Leaves: 'MapleTree_Leaves_BW' }, tint: { MapleTree_Leaves: '#6fae4a' } };
+  const cyp = { tint: { PineTree_Leaves: '#5f9a4a', PineTree_Bark: '#c9a37a' } };
+  if (TH.tall === 'palm') return {
+    o: { rock: 'Rocks_Desert' },
+    tall: [T('PalmTree_1', 0.82, 0.82, 4.5), T('PalmTree_2', 0.78, 0.78, 4.5), T('PalmTree_4', 0.9, 0.9, 3.6)],
+    out: [T('PalmTree_3', 1.0, 1.0, 4.5), T('DeadTree_9', 1.0, 1.0, 3)], outSkip: 2,
+    big: [T('PalmTree_1', 1.15, 1.2, 6), T('DeadTree_6', 0.75, 0.75, 5), T('PalmTree_2', 1.1, 1.15, 6)], bigSkip: 2,
+    pom: [T('PalmTree_5', 1.0, 1.0, 2), T('DeadTree_5', 0.9, 0.9, 2.6)],
+    bush: [T('Bush_Small', 0.75, 0.7, 0.8, { tint: { Bush_Leaves: '#b9b06a' } }), T('Plant_2', 1.0, 1.0, 0.6, { tint: { Flowers: '#d8c88a' } })],
+    flow: ['Plant_2', 'Flower_4_Clump', 'Grass_Small'], grass: 'Grass_Small', grassTint: '#c8b878',
+    small: [T('Bush_Small', 0.5, 0.45, 0.5, { tint: { Bush_Leaves: '#a8a060' } }), T('DeadTree_9', 0.22, 0.2, 0.6), T('Plant_2', 0.8, 0.7, 0.4, { tint: { Flowers: '#c8b878' } })],
+  };
+  if (TH.snow) return {
+    o: { rock: 'Rocks_Desert', tint: { PineTree_Leaves: '#4a8a6a', Bush_Leaves: '#6a9a78', PineTree_Bark: '#b89a80', Rock: '#b4bfcc' } },
+    tall: [T('PineTree_2', 0.78, 0.7, 4.8), T('PineTree_1', 0.85, 0.85, 3.8), T('PineTree_4', 0.75, 0.78, 3.5)],
+    out: [T('PineTree_5', 0.85, 1.0, 4.3), T('PineTree_3', 1.1, 1.5, 3.5)],
+    big: [T('PineTree_2', 1.0, 1.05, 7), T('PineTree_4', 1.15, 1.3, 5.8), T('DeadTree_10', 0.75, 0.75, 5)], bigSkip: LOW ? 2 : 0,
+    pom: [T('PineTree_3', 1.0, 1.1, 2.6), T('PineTree_5', 0.7, 0.75, 3.2)],
+    bush: [T('Bush_Small', 0.75, 0.75, 0.8), T('Bush', 0.8, 0.8, 0.7)],
+    flow: ['Grass_Small'], grass: 'Grass_Small', grassTint: '#9fb8a8',
+    small: [T('Bush_Small', 0.5, 0.5, 0.5), T('PineTree_5', 0.22, 0.2, 0.9)],
+  };
+  return {
+    o: { rock: 'Rocks_Desert', tint: { Rock: '#e6e0d6' } },
+    tall: [T('PineTree_2', 0.42, 0.68, 4.7, cyp), T('PineTree_1', 0.46, 0.85, 3.8, cyp), T('PineTree_4', 0.36, 0.8, 3.6, cyp)],
+    out: [T('PineTree_5', 0.5, 1.1, 4.7, cyp), T('PineTree_2', 0.4, 0.66, 4.6, cyp)],
+    big: [T('MapleTree_1', 0.95, 1.15, 5.6, green), T('NormalTree_5', 1.5, 1.7, 5), T('MapleTree_5', 0.85, 1.1, 5.6, green)], bigSkip: LOW ? 2 : 0,
+    pom: [T('NormalTree_5', 0.85, 0.85, 2.6, { tint: { NormalTree_Leaves: '#8cc060' } })], fruit: 1, cards: 1,
+    bush: [T('Bush_Flowers', 1.0, 0.95, 0.8), T('Bush_Large_Flowers', 0.9, 0.9, 1.2), T('Bush', 0.95, 0.95, 0.7)],
+    flow: ['Flower_1_Clump', 'Flower_2_Clump', 'Flower_3_Clump', 'Flower_4_Clump', 'Flower_5_Clump', 'Plant_Flowers', 'Plant_1'], grass: 'Grass_Large', grassTint: '#78b844',
+    small: [T('Bush_Small_Flowers', 0.55, 0.55, 0.5), T('Plant_1', 0.7, 0.7, 0.5), T('Bush_Small', 0.5, 0.5, 0.5)],
+  };
+}
 export function buildGarden(world, LOW, theme = 'bagh') {
   TH = THEMES[theme] || THEMES.bagh; const KV = TH.tall === 'palm';
   const Rr = RULES.arenaR, L = layout(), tick = [];
@@ -434,14 +540,25 @@ export function buildGarden(world, LOW, theme = 'bagh') {
   const focus = { value: new THREE.Vector3(0, 0, -999) }; world.userData.focus = focus.value;
   const SNOWY = TH.snow ? 1 : 0; folM.onBeforeCompile = sh => { occlude(sh, focus); leafy(sh, SNOWY); };
   folM.customProgramCacheKey = () => 'occl-leaf' + SNOWY;
-  for (let v = 0; v < 3; v++) { const list = L.cypress.filter(c => c.v === v); if (list.length) world.add(inst(KV ? palmGeo(v, 4.0 + v * 0.5) : cypressGeo(v), folM, list, c => [c.x, 0, c.z, c.k, rnd() * TAU])); }
+  for (const k in ENVM) delete ENVM[k];
+  const E = ENV ? envPlan(LOW) : null, A2 = !LOW;
+  // درخت‌های درون باغ: سرو بلند (کاج باریک‌شده)، در کویر نخل، در برف کاج پربرف
+  const cardM = E && E.cards ? envMat({ mat: 'NormalTree_Leaves' }, { tint: { NormalTree_Leaves: '#4f9442' }, occl: 1, h: 4.2, a2c: A2 }, focus) : null;
+  if (E) L.cypress.forEach((c, i) => { c.m = E.tall[i % E.tall.length]; });
+  for (let v = 0; v < 3; v++) { const list = L.cypress.filter(c => c.v === v); if (!list.length) continue;
+    if (cardM) { world.add(inst(cypressGeo(v), folM, list, c => [c.x, 0, c.z, c.k * 0.86, (c.ry = rnd() * TAU), c.k * 0.97]), inst(cypressCards(v), cardM, list, c => [c.x, 0, c.z, c.k, c.ry])); }
+    else if (E) { for (const m of E.tall) { const sub = list.filter(c => c.m === m); envInst(world, m.n, sub, c => [c.x, 0, c.z, m.s * c.k, rnd() * TAU, m.sy * c.k], { ...E.o, ...m.o, occl: 1, h: m.h, a2c: A2 }, focus); } }
+    else world.add(inst(KV ? palmGeo(v, 4.0 + v * 0.5) : cypressGeo(v), folM, list, c => [c.x, 0, c.z, c.k, rnd() * TAU])); }
   // ردیف سرو بیرون دیوار
   const NOC = Math.round(72 * Rr / 36), outC = []; for (let i = 0; i < NOC; i++) { const a = i / NOC * TAU; outC.push({ x: Math.cos(a) * (Rr + 3), z: Math.sin(a) * (Rr + 3), k: 1.05 + rnd() * 0.3 }); }
-  world.add(inst(KV ? palmGeo(1, 5) : cypressGeo(1), folM, KV ? outC.filter((c, i) => i % 2) : outC, c => [c.x, 0, c.z, c.k, rnd() * TAU], !LOW));
+  if (cardM) world.add(inst(cypressGeo(1), folM, outC, c => [c.x, 0, c.z, c.k * 0.86, (c.ry = rnd() * TAU), c.k * 0.97], !LOW), inst(cypressCards(1, 80), cardM, outC, c => [c.x, 0, c.z, c.k, c.ry], !LOW));
+  else if (E) { const oc = outC.filter((c, i) => !E.outSkip || i % E.outSkip); E.out.forEach((m, j) => envInst(world, m.n, oc.filter((c, i) => i % E.out.length === j), c => [c.x, 0, c.z, m.s * c.k, rnd() * TAU, m.sy * c.k], { ...E.o, ...m.o, occl: 1, h: m.h }, focus, !LOW)); }
+  else world.add(inst(KV ? palmGeo(1, 5) : cypressGeo(1), folM, KV ? outC.filter((c, i) => i % 2) : outC, c => [c.x, 0, c.z, c.k, rnd() * TAU], !LOW));
   // چنارهای بزرگ پشت دیوار (پس‌زمینه‌ی سرسبز)
   for (let v = 0; v < 2; v++) {
     const list = []; const n = Math.round((LOW ? 12 : 22) * Rr / 36); for (let i = v; i < n * 2; i += 2) { const a = i / (n * 2) * TAU + rnd() * 0.08, r = Rr + 7 + rnd() * 5; list.push({ x: Math.cos(a) * r, z: Math.sin(a) * r, k: 0.95 + rnd() * 0.4 }); }
-    world.add(inst(KV ? palmGeo(v + 1, 6.5) : planeTreeGeo(v), folM, KV ? list.filter((c, i) => i % 3 === 0) : list, c => [c.x, 0, c.z, c.k, rnd() * TAU], !LOW));
+    if (E) { const bl = list.filter((c, i) => !E.bigSkip || i % E.bigSkip === 0); E.big.forEach((m, j) => envInst(world, m.n, bl.filter((c, i) => (i + v) % E.big.length === j), c => [c.x, 0, c.z, m.s * c.k, rnd() * TAU, m.sy * c.k], { ...E.o, ...m.o, occl: 1, h: m.h }, focus, !LOW)); }
+    else world.add(inst(KV ? palmGeo(v + 1, 6.5) : planeTreeGeo(v), folM, KV ? list.filter((c, i) => i % 3 === 0) : list, c => [c.x, 0, c.z, c.k, rnd() * TAU], !LOW));
   }
   if (KV) {   // تپه‌های شن و بادگیرهای پشت دیوار
     const du = []; for (let i = 0; i < 26; i++) { const a = i / 26 * TAU + rnd() * 0.2, r = Rr + 16 + rnd() * 14; du.push({ x: Math.cos(a) * r, z: Math.sin(a) * r, s: 7 + rnd() * 6, h: 2.2 + rnd() * 2.6, ry: rnd() * TAU }); }
@@ -449,9 +566,11 @@ export function buildGarden(world, LOW, theme = 'bagh') {
     const bg = []; for (let i = 0; i < 4; i++) for (const o of [-0.17, 0.17]) { const a = i * Math.PI / 2 + Math.PI / 4 + o; bg.push({ x: Math.cos(a) * (Rr + 5.5), z: Math.sin(a) * (Rr + 5.5), ry: -a, k: 0.9 + rnd() * 0.3 }); }
     world.add(inst(badgirGeo(), lam({ vertexColors: true }), bg, b => [b.x, 0, b.z, b.k, b.ry], !LOW));
   }
-  world.add(inst(KV ? shrubGeo() : bushGeo(), folM, L.bushes, b => [b.x, 0, b.z, b.k, b.ry]));
+  if (E) E.bush.forEach((m, j) => envInst(world, m.n, L.bushes.filter((b, i) => i % E.bush.length === j), b => [b.x, 0, b.z, m.s * b.k, b.ry, m.sy * b.k], { ...E.o, ...m.o, h: m.h, a2c: A2 }, focus));
+  else world.add(inst(KV ? shrubGeo() : bushGeo(), folM, L.bushes, b => [b.x, 0, b.z, b.k, b.ry]));
   world.add(inst(jarGeo(), lam({ vertexColors: true }), L.jars, j => [j.x, 0, j.z, j.k, j.ry]));
-  world.add(inst(rockGeo(), lam({ vertexColors: true }), L.rocks, r => [r.x, 0.1, r.z, r.k, r.ry]));
+  if (E) [1, 2, 3, 4, 5].forEach(j => envInst(world, 'Rock_' + j, L.rocks.filter((r, i) => i % 5 === j - 1), r => [r.x, -0.05, r.z, r.k * 0.85, r.ry, r.k * (j === 4 ? 0.45 : 0.62)], { ...E.o, h: 1 }, focus));
+  else world.add(inst(rockGeo(), lam({ vertexColors: true }), L.rocks, r => [r.x, 0.1, r.z, r.k, r.ry]));
 
   // باغچه‌های لاله: پرچین لبه‌گرد، خاک و گل‌ها
   if (L.beds.length) {
@@ -483,12 +602,23 @@ export function buildGarden(world, LOW, theme = 'bagh') {
 
   // دسته‌گل‌های رنگی روی چمن (گل پنج‌پر + برگ زیرش)
   {
-    const heads = [], leaves = [], pal = KV ? ['#c25cff', '#ffd23a', '#ff7a2f'] : ['#ff4f7a', '#ffd23a', '#ffffff', '#ff7a2f', '#c25cff', '#ff9ec4'];
+    const heads = [], leaves = [], cen = [], pal = KV ? ['#c25cff', '#ffd23a', '#ff7a2f'] : ['#ff4f7a', '#ffd23a', '#ffffff', '#ff7a2f', '#c25cff', '#ff9ec4'];
     for (let i = 0, c = 0; c < (LOW ? 70 : 150) * TH.flowers && i < 4000; i++) {
       const a = rnd() * TAU, r = Math.sqrt(rnd()) * (Rr - 1.5), x = Math.cos(a) * r, z = Math.sin(a) * r; if (!free(x, z) || L.onPath(x, z, 0.8)) continue; c++;
-      const col = pal[c % pal.length], n = 5 + (rnd() * 6 | 0);
+      const col = pal[c % pal.length], n = 5 + (rnd() * 6 | 0); cen.push({ x, z, k: 0.9 + rnd() * 0.7, ry: rnd() * TAU });
       for (let k = 0; k < n; k++) { const q = rnd() * TAU, d = Math.sqrt(rnd()) * 0.55, fx = x + Math.cos(q) * d, fz = z + Math.sin(q) * d; heads.push({ x: fx, z: fz, c: col, s: 0.8 + rnd() * 0.5 }); leaves.push({ x: fx, z: fz, s: 0.9 + rnd() * 0.5 }); }
     }
+    if (E) {   // دسته‌گل‌های واقعی بسته، به‌جای گل‌های ساده
+      E.flow.forEach((n, j) => envInst(world, n, cen.filter((c, i) => i % E.flow.length === j), c => [c.x, 0, c.z, c.k * (/Plant/.test(n) ? 0.8 : 1.25), c.ry], { h: 0.6, a2c: A2 }, focus, false));
+      const gr = []; for (let i = 0; gr.length < (LOW ? 260 : 700) * TH.tufts && i < 9000; i++) { const a = rnd() * TAU, r = Math.sqrt(rnd()) * (Rr - 0.5), x = Math.cos(a) * r, z = Math.sin(a) * r; if (free(x, z) && !L.onPath(x, z, 0.6)) gr.push({ x, z, k: 0.7 + rnd() * 0.8 }); }
+      envInst(world, E.grass, gr, g => [g.x, 0, g.z, g.k, rnd() * TAU], { tint: { Grass: E.grassTint }, swap: { Grass: 'none' }, h: 0.5 }, focus, false);
+      // سنگ‌ریزه و گیاه کوتاه پراکنده روی زمین (فقط تزئین، مانع نیستند)
+      const pick = (n, pad) => { const o = []; for (let i = 0; o.length < n && i < 6000; i++) { const a = rnd() * TAU, r = Math.sqrt(rnd()) * (Rr - 0.8), x = Math.cos(a) * r, z = Math.sin(a) * r; if (free(x, z) && !L.onPath(x, z, pad)) o.push({ x, z, k: rnd(), ry: rnd() * TAU }); } return o; };
+      const peb = pick(LOW ? 70 : 160, 0.4);
+      [1, 2, 4].forEach((j, q) => envInst(world, 'Rock_' + j, peb.filter((p, i) => i % 3 === q), p => [p.x, -0.03, p.z, 0.16 + p.k * 0.22, p.ry, 0.1 + p.k * 0.12], E.o, focus, false));
+      const sp = pick(LOW ? 30 : 70, 0.9);
+      E.small.forEach((m, j) => envInst(world, m.n, sp.filter((p, i) => i % E.small.length === j), p => [p.x, 0, p.z, m.s * (0.7 + p.k * 0.5), p.ry, m.sy * (0.7 + p.k * 0.5)], { ...E.o, ...m.o, h: m.h }, focus, false));
+    } else {
     const petal = []; for (let k = 0; k < 5; k++) { const g = new THREE.SphereGeometry(0.075, 6, 4).scale(1, 0.35, 0.6).translate(0.075, 0, 0).rotateY(k / 5 * TAU); g.deleteAttribute('uv'); petal.push(g.toNonIndexed()); }
     const ctr = new THREE.SphereGeometry(0.045, 6, 4).translate(0, 0.02, 0); ctr.deleteAttribute('uv');
     const headG = mergeGeometries([...petal, ctr.toNonIndexed()]).translate(0, 0.24, 0);
@@ -496,7 +626,7 @@ export function buildGarden(world, LOW, theme = 'bagh') {
     const hm = inst(headG, lam({ vertexColors: true }), heads, f => [f.x, 0, f.z, f.s, rnd() * TAU], false); heads.forEach((f, i) => hm.setColorAt(i, C.set(f.c))); world.add(hm);
     const leafG = mergeGeometries([0, 1, 2].map(k => { const g = new THREE.SphereGeometry(0.1, 5, 3).scale(1.4, 0.25, 0.55).translate(0.1, 0.06, 0).rotateY(k * 2.1); g.deleteAttribute('uv'); return g.toNonIndexed(); }).concat([(() => { const g = new THREE.CylinderGeometry(0.012, 0.014, 0.24, 4).translate(0, 0.12, 0); g.deleteAttribute('uv'); return g.toNonIndexed(); })()]));
     world.add(inst(solid(leafG, '#2f8f2e'), lam({ vertexColors: true }), leaves, f => [f.x, 0, f.z, f.s, rnd() * TAU], false));
-  }
+  } }
 
   // دیوار آجری با سرپوش سنگی و ستون‌های گنبددار، چهار ایوان کاشی‌کاری
   const bT = KV ? adobeTex() : brickTex(); bT.repeat.set(1.5, 0.7);
@@ -568,7 +698,17 @@ export function buildGarden(world, LOW, theme = 'bagh') {
     world.add(new THREE.Points(pg2, gm2)); tick.push(t => gm2.opacity = 0.62 + Math.sin(t * 3.1) * 0.06 + Math.sin(t * 7.3) * 0.04);
   }
   // ---------- باغ انار ----------
-  if (L.poms.length) world.add(inst(KV ? palmGeo(2, 3.2) : pomTreeGeo(), folM, L.poms, p => [p.x, 0, p.z, p.k * (KV ? 0.9 : 1), p.ry]));
+  if (L.poms.length && E) {
+    E.pom.forEach((m, j) => envInst(world, m.n, L.poms.filter((p, i) => i % E.pom.length === j), p => [p.x, 0, p.z, m.s * p.k, p.ry, m.sy * p.k], { ...E.o, ...m.o, occl: 1, h: m.h, a2c: A2 }, focus));
+    if (E.fruit) {   // انارهای سرخ روی تاج
+      // روی پوسته‌ی بیضی دور برگ‌ها، با همان چرخش و اندازه‌ی درخت
+      const m = E.pom[0], lb = ENV.parts[m.n].find(q => /Leaves/.test(q.mat)).geo.boundingBox, lc = lb.getCenter(new THREE.Vector3()), ls = lb.getSize(new THREE.Vector3()).multiplyScalar(0.34);
+      const fr = []; L.poms.forEach(p => { const cr = Math.cos(p.ry), sr = Math.sin(p.ry), k = m.s * p.k, ky = m.sy * p.k; for (let i = 0; i < 10; i++) { const a = rnd() * TAU, e = (rnd() * 1.3 - 0.75), lx = (lc.x + Math.cos(a) * Math.cos(e) * ls.x) * k, lz = (lc.z + Math.sin(a) * Math.cos(e) * ls.z) * k, ly = (lc.y + Math.sin(e) * ls.y) * ky;
+        fr.push({ x: p.x + lx * cr + lz * sr, y: ly, z: p.z - lx * sr + lz * cr, s: (0.9 + rnd() * 0.5) * p.k }); } });
+      const fg = paint(smooth(new THREE.IcosahedronGeometry(0.1, 1)), (x, y) => C.set('#b81428').lerp(C2.set('#ff5a48'), Math.max(0, y / 0.1) * 0.6));
+      world.add(inst(fg, lam({ vertexColors: true }), fr, f => [f.x, f.y, f.z, f.s, rnd() * TAU], false));
+    }
+  } else if (L.poms.length) world.add(inst(KV ? palmGeo(2, 3.2) : pomTreeGeo(), folM, L.poms, p => [p.x, 0, p.z, p.k * (KV ? 0.9 : 1), p.ry]));
   // ---------- پروانه‌ها روی گل‌ها: بال‌زدن و پرواز آرام ----------
   if (!LOW && TH.fly) {
     const wing = new THREE.BufferGeometry(); wing.setAttribute('position', new THREE.Float32BufferAttribute([0, 0, 0, 0.16, 0, 0.1, 0.13, 0, -0.08, 0, 0, 0, -0.16, 0, 0.1, -0.13, 0, -0.08], 3)); wing.computeVertexNormals();

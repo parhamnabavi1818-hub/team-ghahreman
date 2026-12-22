@@ -5,7 +5,7 @@ import * as SkeletonUtils from 'three/addons/utils/SkeletonUtils.js';
 import { mergeGeometries as mergeGeo } from 'three/addons/utils/BufferGeometryUtils.js';
 import { Match } from './sim.js';
 import { api, register, hasId, ID, NetMatch } from './net.js';
-import { buildGarden, rbox, paint, solid, THEMES } from './garden.js';
+import { buildGarden, rbox, paint, solid, THEMES, setEnv, ENV_TEX } from './garden.js';
 import { initFX, updateFX, hitSpark, dust, poof, burst, coinFountain, pillar } from './fx.js';
 import { HEROES, HERO_KEYS, FOES, GOLD, RULES, fa } from './data.js';
 import { toon, toonify, addRim, addTeamRim, addOutline } from './style3d.js';
@@ -91,7 +91,21 @@ async function loadModel(k) {
 async function loadAll(onp) {
   const list = [...new Set([...Object.values(HEROES).map(h => h.model), ...Object.values(FOES).flatMap(f => [f.model, f.fb].filter(Boolean))])];
   let done = 0;
+  const envJob = loadEnv().catch(e => console.warn('env', e));
   await Promise.all(list.map(async k => { try { ASSET[k] = await loadModel(k); if (/_chibi$/.test(k)) ASSET[k].animations = buildClips(ASSET[k]); if (LOW) await shrinkTex(ASSET[k].scene, 1024); } catch (e) { console.warn('model', k, e); } onp(++done / list.length); }));
+  await envJob;
+}
+// بسته‌ی درخت، بوته، گل و سنگ با بافت واقعی؛ پس از آمدن، نقشه‌ها با آن از نو ساخته می‌شوند
+async function loadEnv() {
+  if (Q.has('noenv')) return;
+  const TL = new THREE.TextureLoader();
+  const [g, ...tx] = await Promise.all([loadModel('env'), ...ENV_TEX.map(n => TL.loadAsync('models/env/' + n + '.webp').then(t => { t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = LOW ? 1 : 4; return t; }).catch(() => null))]);
+  const parts = {}; g.scene.traverse(o => { if (!o.isMesh) return; const n = o.name.split('|')[0];
+    if (/^Grass/.test(n)) { const nm = o.geometry.attributes.normal; for (let i = 0; i < nm.count; i++) nm.setXYZ(i, 0, 1, 0); }   // علف: نور یکنواخت مثل چمن
+    o.geometry.computeBoundingBox(); (parts[n] ??= []).push({ geo: o.geometry, mat: o.material.name }); });
+  const tex = {}; ENV_TEX.forEach((n, i) => tex[n] = tx[i]);
+  setEnv({ parts, tex });
+  const cur = CURMAP; for (const k of Object.keys(MAPG)) { world.remove(MAPG[k]); delete MAPG[k]; } CURMAP = null; useMap(cur || 'bagh');
 }
 // گوشی ضعیف: بافت‌های ۲۰۴۸ به ۱۰۲۴ کوچک می‌شوند (حافظه‌ی گرافیک یک‌چهارم)
 async function shrinkTex(root, max) {
@@ -1125,7 +1139,7 @@ function renderModes() {
   if (Q.has('auto')) newMatch(); else showMenu();
   requestAnimationFrame(frame);
   window.TG = { get sim() { return sim; }, get net() { return NET; }, get soc() { return SOC; }, get MEI() { return MEI; }, get newVer() { return NEWVER; }, VER, scene, camera, VIEW, renderer, P, openSheet, showMenu,
-    freeze(v) { frame.freeze = v; }, pick: showPick,
+    freeze(v) { frame.freeze = v; }, pick: showPick, post: POST,
     ff(sec) { if (!sim || NET) return; QUIET = true; for (let i = 0; i < sec * 30 && started; i++) { snapPrev(); sim.step(1 / 30); handleEvents(); } QUIET = false; flushFx(); return sim.t; },   // آزمون: جلو بردن سریع مسابقه
     pause(v) { paused = v; if (!v) last = performance.now(); },
     back() { if (!$('pick').classList.contains('hide')) { return false; } if (started) return true; if (!$('srch').classList.contains('hide')) { stopSearch(true); return true; } if (['heroes', 'modes', 'set', 'road', 'fr', 'qst'].some(x => !$(x).classList.contains('hide'))) { closeSheets(); return true; } if (!$('end').classList.contains('hide')) { $('again').onclick(); return true; } return false; } };
