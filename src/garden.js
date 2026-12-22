@@ -17,6 +17,7 @@ export const THEMES = {
     sky: '#bcd8ef', fog: '#dde9f5', hemi: '#eef6ff', hemiG: '#8fa6bf', sun: '#fff2e2' },
 };
 let TH = THEMES.bagh;
+const DBG = typeof location !== 'undefined' ? new URLSearchParams(location.search) : new URLSearchParams();
 let seed = 7; const rnd = () => ((seed = (seed * 16807) % 2147483647) / 2147483647);
 
 // ---------- نویز نرم (برای ناهمواری شاخ‌وبرگ و رنگ زمین) ----------
@@ -147,24 +148,76 @@ const grassDetail = () => canvasTex(256, (g, S) => {
 }, 1);
 
 // ---------- آب: رنگ عمق، موج روشن، کف لبه و حلقه‌های فواره ----------
+// آب: کف کاشی فیروزه‌ای دیده‌شده از پشت آب (شکست نور با موج)، جذب رنگ با عمق، شبکه‌ی نور (کاستیک) روی کف،
+// بازتاب آسمان با فرنل و برق ریز خورشید روی موج‌ها (درخشش پردازش تصویر آن را می‌گیرد). در نقشه‌ی برفی: یخ با ترک و برفک.
+const WATER_FN = `
+float wh2(vec2 p) { return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
+vec2 wgrad(vec2 p, float t) { vec2 g = vec2(0.0), D;
+  D = vec2(0.958, 0.287); g += D * (0.035 * 2.1 * cos(dot(D, p) * 2.1 + t * 1.3));
+  D = vec2(-0.371, 0.928); g += D * (0.022 * 3.3 * cos(dot(D, p) * 3.3 + t * 1.9));
+  D = vec2(0.659, -0.753); g += D * (0.012 * 5.7 * cos(dot(D, p) * 5.7 + t * 2.6));
+  D = vec2(-0.976, -0.217); g += D * (0.006 * 9.1 * cos(dot(D, p) * 9.1 + t * 3.4));
+  D = vec2(0.217, 0.976); g += D * (0.0035 * 14.0 * cos(dot(D, p) * 14.0 + t * 4.1));
+  return g; }
+float wvor(vec2 p, float t) { vec2 i = floor(p), f = fract(p); float d1 = 8.0, d2 = 8.0;
+  for (int y = -1; y <= 1; y++) for (int x = -1; x <= 1; x++) { vec2 g = vec2(float(x), float(y)); vec2 o = vec2(wh2(i + g), wh2(i + g + 17.3));
+    o = 0.5 + 0.42 * sin(t + 6.2831 * o); float d = length(g + o - f); if (d < d1) { d2 = d1; d1 = d; } else if (d < d2) d2 = d; }
+  return d2 - d1; }
+float wcau(vec2 q, float t) { q += vec2(sin(q.y * 0.9 + t * 0.7), sin(q.x * 0.8 - t * 0.6)) * 0.7;
+  float a = abs(sin(q.x * 1.7 + t * 0.4) + sin(q.y * 1.9 - t * 0.5) + 0.35 * sin((q.x - q.y) * 2.3 + t)); return smoothstep(0.42, 0.0, a); }
+`;
 function waterMat(kind, width) {
+  const ICE = TH && TH.snow ? 1 : 0, SIMPLE = DBG.has('oldwater');
+  const edgeSrc = kind === 'pool' ? `float a = ${(POOL_R * 0.88 * Math.cos(Math.PI / 8)).toFixed(3)}; float m = -1e3; for (int i = 0; i < 8; i++){ float t = float(i) * 0.785398; m = max(m, dot(p, vec2(sin(t), cos(t)))); } edge = a - m;`
+    : kind === 'bowl' ? `edge = 1.78 - length(p - vMC);` : `edge = min(vUv.x, 1.0 - vUv.x) * uW;`;
   return new THREE.ShaderMaterial({
     uniforms: { uT: { value: 0 }, uW: { value: width || 1 } },
-    vertexShader: `varying vec3 vW; varying vec2 vUv; void main(){ vUv = uv; vec4 w = modelMatrix * vec4(position,1.0); vW = w.xyz; gl_Position = projectionMatrix * viewMatrix * w; }`,
-    fragmentShader: `uniform float uT; uniform float uW; varying vec3 vW; varying vec2 vUv;
+    vertexShader: `varying vec3 vW; varying vec2 vUv; varying vec2 vMC; void main(){ vUv = uv; vec4 w = modelMatrix * vec4(position,1.0); vW = w.xyz; vMC = modelMatrix[3].xz; gl_Position = projectionMatrix * viewMatrix * w; }`,
+    fragmentShader: `uniform float uT; uniform float uW; varying vec3 vW; varying vec2 vUv; varying vec2 vMC;
+      ${WATER_FN}
       void main(){
-        vec2 p = vW.xz; float edge;
-        ${kind === 'pool' ? `float a = ${(POOL_R * 0.88 * Math.cos(Math.PI / 8)).toFixed(3)}; float m = -1e3; for (int i = 0; i < 8; i++){ float t = float(i) * 0.785398; m = max(m, dot(p, vec2(sin(t), cos(t)))); } edge = a - m;`
-        : `edge = min(vUv.x, 1.0 - vUv.x) * uW; p += vec2(0.0, uT * 0.6);`}
-        float w1 = sin(p.x * 2.3 + uT * 1.1) + sin(p.y * 2.9 - uT * 1.4) + sin((p.x + p.y) * 1.7 + uT * 0.8);
-        float w2 = sin(p.x * 4.1 - p.y * 3.3 + uT * 2.0) * 0.5;
-        float lines = smoothstep(0.22, 0.0, abs(w1 + w2 - 0.4));
-        float depth = smoothstep(0.0, 2.2, edge);
-        vec3 col = mix(vec3(0.42, 0.87, 0.90), vec3(0.09, 0.52, 0.78), depth);
-        col += lines * 0.22 * (0.5 + depth);
-        ${kind === 'pool' ? `float r = length(vW.xz); col += smoothstep(0.75, 1.0, sin(r * 5.5 - uT * 3.2)) * 0.16 * smoothstep(3.2, 1.2, r);` : ''}
-        float foam = smoothstep(0.32, 0.0, edge + 0.06 * sin(p.x * 6.0 + p.y * 5.0 + uT * 3.0));
-        col = mix(col, vec3(0.96, 1.0, 1.0), foam * 0.85);
+        vec2 p = vW.xz; float edge; ${edgeSrc}
+        vec3 V = normalize(cameraPosition - vW);
+        ${ICE ? `
+        // یخ: آبی-سفید، ترک‌های تیز، لکه‌های برفک، برق ریز ثابت
+        float cr = wvor(p * 0.75, 1.3), cr2 = wvor(p * 2.1 + 5.0, 2.1);
+        float n = wh2(floor(p * 3.0)) * 0.5 + wh2(floor(p * 1.1) + 3.0) * 0.5;
+        vec3 col = mix(vec3(0.30, 0.55, 0.72), vec3(0.58, 0.78, 0.9), smoothstep(0.0, 1.4, 1.6 - edge) * 0.6 + n * 0.25);
+        col = mix(col, vec3(0.92, 0.96, 1.0), smoothstep(0.05, 0.0, cr) * 0.75 + smoothstep(0.035, 0.0, cr2) * 0.35);
+        float fr = smoothstep(0.55, 0.85, wh2(floor(p * 0.9) + 9.0) * 0.6 + sin(p.x * 1.3 + p.y * 0.7) * 0.2 + 0.2);
+        col = mix(col, vec3(0.88, 0.93, 0.98), fr * 0.55);
+        vec3 R = reflect(-V, vec3(0.0, 1.0, 0.0)); col += vec3(0.5, 0.65, 0.8) * pow(1.0 - max(V.y, 0.0), 3.0) * 0.6;
+        col += vec3(1.6) * step(0.996, wh2(floor(p * 14.0))) * (0.6 + 0.4 * sin(uT * 4.0 + wh2(floor(p * 14.0) + 1.0) * 30.0));
+        col = mix(col, vec3(0.95, 0.98, 1.0), smoothstep(0.25, 0.0, edge) * 0.8);`
+        : `
+        vec2 fl = ${kind === 'chan' ? 'normalize(p + 1e-4) * uT * 0.7' : 'vec2(0.0)'};
+        vec2 g = wgrad(p - fl, uT);
+        vec3 N = normalize(vec3(-g.x, 1.0, -g.y));
+        float D = mix(${kind === 'bowl' ? '0.12, 0.35' : '0.2, 1.0'}, smoothstep(0.0, 1.3, edge));
+        // کف کاشی: شکست نور با شیب موج
+        vec2 fp = p + g * (1.2 + D * 2.5) - V.xz / max(V.y, 0.3) * D * 0.35;
+        vec2 tq = fp / 0.42, tf = fract(tq) - 0.5, ti = floor(tq);
+        float grout = smoothstep(0.43, 0.48, max(abs(tf.x), abs(tf.y)));
+        vec3 tile = mix(vec3(0.03, 0.40, 0.46), vec3(0.06, 0.52, 0.60), wh2(ti)) * mix(0.9, 1.1, wh2(ti + 4.0));
+        float band = smoothstep(0.75, 0.55, edge) * step(0.0, edge);
+        tile = mix(tile, vec3(0.03, 0.12, 0.42), band * 0.85);
+        ${kind === 'pool' ? `{ float rr = length(fp), an = atan(fp.y, fp.x); float star = cos(an * 8.0) * 0.18 + 2.75; tile = mix(tile, vec3(0.62, 0.48, 0.14), smoothstep(0.07, 0.0, abs(rr - star)) * 0.9); }` : ''}
+        tile = mix(tile, vec3(0.55, 0.6, 0.55), grout * 0.65);
+        // نور کف: کاستیک متحرک، سایه‌ی دیواره
+        float ca = ${SIMPLE ? '0.0' : 'wcau(fp * 2.2 + g * 4.0, uT * 1.2) * 0.7 + wcau(fp * 3.7 + 7.0, uT * 1.7) * 0.35'};
+        vec3 floorC = tile * (0.62 + ca * 1.9) * mix(0.45, 1.0, smoothstep(0.0, 0.55, edge));
+        vec3 tr = exp(-D * vec3(2.2, 0.55, 0.4) * 0.95);
+        vec3 col = floorC * tr + vec3(0.0, 0.16, 0.22) * (1.0 - tr);
+        // بازتاب آسمان و برق خورشید
+        vec3 R = reflect(-V, N); float nv = max(dot(N, V), 0.0);
+        float fres = 0.05 + 0.6 * pow(1.0 - nv, 3.0);
+        vec3 sky = mix(vec3(0.62, 0.8, 0.95), vec3(0.2, 0.45, 0.88), clamp(R.y, 0.0, 1.0));
+        col = mix(col, sky, fres);
+        vec3 Lv = normalize(reflect(-V, vec3(0.0, 1.0, 0.0)) + vec3(-0.3, 0.0, 0.22));
+        col += vec3(1.0, 0.95, 0.85) * pow(max(dot(R, Lv), 0.0), 1400.0) * 4.0;
+        float foam = smoothstep(0.16, 0.0, edge + 0.05 * sin(p.x * 7.0 + p.y * 5.0 + uT * 3.0));
+        ${kind === 'pool' || kind === 'bowl' ? `float rC = length(p - vMC); foam += smoothstep(0.8, 1.0, sin(rC * 6.0 - uT * 3.5)) * 0.35 * smoothstep(${kind === 'bowl' ? '1.2, 0.3' : '3.3, 2.0'}, rC);` : ''}
+        col = mix(col, vec3(0.95, 1.0, 1.0), clamp(foam, 0.0, 1.0) * 0.6);`}
         gl_FragColor = vec4(col, 1.0);
         #include <colorspace_fragment>
       }`
@@ -347,9 +400,15 @@ const OCCL_TEST = `if (uFocus.z > -900.0 && vFC.w > 0.0) {
 function occlVert(sh) {
   sh.vertexShader = 'uniform vec3 uFocus; varying vec4 vOC; varying vec4 vFC; varying vec2 vPM; varying float vOY;\n' + sh.vertexShader.replace('#include <project_vertex>', '#include <project_vertex>\n { vec4 oy = vec4(transformed, 1.0);\n#ifdef USE_INSTANCING\n oy = instanceMatrix * oy;\n#endif\n vOY = (modelMatrix * oy).y; }\n vOC = gl_Position; vPM = vec2(projectionMatrix[1][1] / projectionMatrix[0][0], projectionMatrix[1][1]); vFC = projectionMatrix * viewMatrix * vec4(uFocus.x, 0.9, uFocus.z, 1.0);');
 }
+// با MSAA (گوشی‌های معمولی و بالاتر): به‌جای الگوی شطرنجی، شفافیت نرم با alpha-to-coverage (زیرپیکسلی، بی‌نقطه)
+const OCCL_AMT = OCCL_TEST.replace('if (occB4(gl_FragCoord.xy) < a) discard;', 'occA = max(occA, a);');
+let OCC_SMOOTH = false;
 function occlude(sh, focus) {
   sh.uniforms.uFocus = focus; occlVert(sh);
-  sh.fragmentShader = 'uniform vec3 uFocus;\n' + OCCL_FN + sh.fragmentShader.replace('void main() {', 'void main() {\n      ' + OCCL_TEST);
+  const fs = 'uniform vec3 uFocus;\n' + OCCL_FN + sh.fragmentShader;
+  sh.fragmentShader = OCC_SMOOTH
+    ? fs.replace('void main() {', 'void main() {\n      float occA = 0.0;\n      ' + OCCL_AMT).replace('#include <alphatest_fragment>', '#include <alphatest_fragment>\n      diffuseColor.a *= 1.0 - occA;')
+    : fs.replace('void main() {', 'void main() {\n      ' + OCCL_TEST);
 }
 // ---------- شاخ‌وبرگ نقاشی‌وار: خوشه‌های برگ (نویز سه‌بعدی در جای جهان)، پایین تیره‌تر، نور لبه‌ی آسمانی ----------
 const LEAF_FN = `varying vec3 vLW;
@@ -388,12 +447,15 @@ function stoneDetail(sh, T, str = 0.6) {
   sh.fragmentShader = 'uniform sampler2D gS;\n' + sh.fragmentShader
     .replace('#include <map_fragment>', `#include <map_fragment>
       vec3 fnS = normalize(cross(dFdx(vSW), dFdy(vSW))); vec3 bwS = pow(abs(fnS), vec3(4.0)); bwS /= bwS.x + bwS.y + bwS.z;
-      float stH = texture2D(gS, vSW.zy * 0.3).r * bwS.x + texture2D(gS, vSW.xz * 0.3).r * bwS.y + texture2D(gS, vSW.xy * 0.3).r * bwS.z;
+      vec2 uX = vSW.zy * 0.3, uY = vSW.xz * 0.3, uZ = vSW.xy * 0.3; const float eS = 1.5 / 512.0;
+      float hX = texture2D(gS, uX).r, hY = texture2D(gS, uY).r, hZ = texture2D(gS, uZ).r;
+      float stH = hX * bwS.x + hY * bwS.y + hZ * bwS.z;
+      vec3 stG = bwS.x * vec3(0.0, texture2D(gS, uX + vec2(0.0, eS)).r - hX, texture2D(gS, uX + vec2(eS, 0.0)).r - hX)
+               + bwS.y * vec3(texture2D(gS, uY + vec2(eS, 0.0)).r - hY, 0.0, texture2D(gS, uY + vec2(0.0, eS)).r - hY)
+               + bwS.z * vec3(texture2D(gS, uZ + vec2(eS, 0.0)).r - hZ, texture2D(gS, uZ + vec2(0.0, eS)).r - hZ, 0.0);
       diffuseColor.rgb *= mix(1.0, stH * 2.0, ${str.toFixed(2)});`)
     .replace('#include <normal_fragment_maps>', `#include <normal_fragment_maps>
-      { vec3 sx = dFdx(-vViewPosition), sy = dFdy(-vViewPosition); float hx = dFdx(stH), hy = dFdy(stH);
-        vec3 r1 = cross(sy, normal), r2 = cross(normal, sx); float det = dot(sx, r1);
-        normal = normalize(abs(det) * normal - sign(det) * (hx * r1 + hy * r2) * 0.25); }`);
+      normal = normalize(normal - (viewMatrix * vec4(stG * 7.0, 0.0)).xyz);`);
 }
 const slam = o => { const m = new THREE.MeshLambertMaterial(o), T = ENV && ENV.gtex && ENV.gtex.stone_d; m.onBeforeCompile = T ? sh => { stylize(sh); stoneDetail(sh, T); } : stylize; if (T) m.customProgramCacheKey = () => 'stone'; return m; };
 // زمین: ریزنقش در جای جهان، دو نمونه با چرخش و اندازه‌ی متفاوت که با نویز درشت درهم می‌شوند تا تکرار دیده نشود
@@ -408,7 +470,7 @@ function groundMat(gt, o) {
         float mk = smoothstep(0.32, 0.68, sn3(vec3(vSW.xz * 0.06, 4.0)));
         vec2 wuv2 = mat2(0.8, -0.6, 0.6, 0.8) * wuv * 0.41 + 0.37;
         vec3 dt = mix(texture2D(gD, wuv).rgb, texture2D(gD, wuv2).rgb, mk) * 2.0;
-        diffuseColor.rgb *= mix(vec3(1.0), dt, ${o.str.toFixed(3)});
+        diffuseColor.rgb *= mix(vec3(1.0), dt, ${o.str.toFixed(3)})${o.under ? ' * ' + o.under.toFixed(2) : ''};
         ${o.hue ? `{ float h1 = sn3(vec3(vSW.xz * 0.11, 1.0)) * 0.65 + sn3(vec3(vSW.xz * 0.27, 2.0)) * 0.35;
           diffuseColor.rgb *= mix(vec3(0.78, 0.9, 0.92), vec3(1.16, 1.08, 0.78), smoothstep(0.25, 0.75, h1)); }` : ''}
         ${o.mow ? `{ vec2 ce = vSW.xz / 2.5; vec2 fe = abs(fract(ce) - 0.5); float ck = mod(floor(ce.x) + floor(ce.y), 2.0) * 2.0 - 1.0;
@@ -419,7 +481,7 @@ function groundMat(gt, o) {
           vec3 tn = mix(t1, t2, mk); tn.xy *= ${o.ns.toFixed(3)};
           normal = normalize((viewMatrix * vec4(normalize(vec3(tn.x, tn.z, tn.y)), 0.0)).xyz); }`);
   };
-  m.customProgramCacheKey = () => 'grd-' + o.d + o.mow;
+  m.customProgramCacheKey = () => 'grd-' + o.d + o.mow + (o.under || 0);
   return m;
 }
 // آجرفرش جناغی واقعی با نقشه‌ی نرمال (فقط رویه‌های افقی)
@@ -467,8 +529,8 @@ function envShade(sh, o) {
         diffuseColor.rgb *= mix(0.62, 1.12, smoothstep(0.05, 0.95, hk)) * mix(0.84, 1.1, n);
         diffuseColor.rgb = mix(diffuseColor.rgb, diffuseColor.rgb * vec3(1.08, 1.06, 0.78), smoothstep(0.5, 0.8, n) * 0.5);`
         : `diffuseColor.rgb *= mix(0.88, 1.08, n);`}
-        ${snow ? `vec3 nw0 = inverseTransformDirection(normalize(vNormal), viewMatrix);
-        float sk = ${leaf ? 'clamp(smoothstep(0.0, 0.5, nw0.y) * 0.75 + smoothstep(0.5, 0.72, n) * 0.7, 0.0, 1.0)' : 'smoothstep(0.35, 0.7, nw0.y + (n - 0.5) * 0.5)'};
+        ${snow ? `vec3 nw0 = inverseTransformDirection(normalize(vNormal) * (gl_FrontFacing ? 1.0 : -1.0), viewMatrix);
+        float sk = ${leaf ? 'smoothstep(0.35, 0.8, nw0.y) * smoothstep(0.5, 0.64, n * 0.55 + en(vEW * 4.3 + 3.0) * 0.45 + hk * 0.08)' : 'smoothstep(0.35, 0.7, nw0.y + (n - 0.5) * 0.5)'};
         diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.93, 0.96, 1.0), sk * 0.92);` : ''} }`)
     .replace('#include <emissivemap_fragment>', `#include <emissivemap_fragment>
       { vec3 nn = normalize(normal), vv = normalize(vViewPosition);
@@ -481,10 +543,10 @@ const ENVM = {};
 function envMat(part, o, focus) {
   const mn = part.mat, leaf = /Leaves|Flowers|Grass/.test(mn), tex = (o.swap && o.swap[mn]) || (mn === 'Rock' ? (o.rock || 'Rocks') : mn);
   const tint = (o.tint && o.tint[mn]) || '#ffffff', snow = TH.snow ? 1 : 0, occ = o.occl ? 1 : 0, h = o.h || 4;
-  const key = [mn, tex, tint, snow, occ, h, o.a2c ? 1 : 0].join('/');
+  const key = [mn, tex, tint, snow, occ, h, o.a2c ? 1 : 0, OCC_SMOOTH ? 1 : 0].join('/');
   if (ENVM[key]) return ENVM[key];
   const m = new THREE.MeshLambertMaterial({ map: ENV.tex[tex] || null, color: tint, alphaTest: leaf && mn !== 'Grass' ? 0.45 : 0, side: leaf ? THREE.DoubleSide : THREE.FrontSide });
-  if (leaf && o.a2c) m.alphaToCoverage = true;
+  if ((leaf && o.a2c) || (occ && OCC_SMOOTH)) m.alphaToCoverage = true;
   m.onBeforeCompile = sh => { if (occ) occlude(sh, focus); if (!leaf) stylize(sh); envShade(sh, { leaf, snow, h }); };
   m.customProgramCacheKey = () => 'env' + key;
   return (ENVM[key] = m);
@@ -510,7 +572,7 @@ function envPlan(LOW) {
     small: [T('Bush', 0.5, 0.45, 0.5, { tint: { Bush_Leaves: '#a8a060' } }), T('DeadTree_9', 0.22, 0.2, 0.6), T('Plant_2', 0.8, 0.7, 0.4, { tint: { Flowers: '#c8b878' } })],
   };
   if (TH.snow) return {
-    o: { rock: 'Rocks_Desert', tint: { PineTree_Leaves: '#4a8a6a', Bush_Leaves: '#6a9a78', PineTree_Bark: '#b89a80', Rock: '#b4bfcc' } },
+    o: { rock: 'Rocks_Desert', tint: { PineTree_Leaves: '#3c7262', Bush_Leaves: '#5a8a70', PineTree_Bark: '#b89a80', Rock: '#b4bfcc' } },
     tall: [T('PineTree_2', 0.78, 0.7, 4.8), T('PineTree_1', 0.85, 0.85, 3.8), T('PineTree_4', 0.75, 0.78, 3.5)],
     out: [T('PineTree_5', 0.85, 1.0, 4.3), T('PineTree_3', 1.1, 1.5, 3.5)],
     big: [T('PineTree_2', 1.0, 1.05, 7), T('PineTree_4', 1.15, 1.3, 5.8), T('DeadTree_10', 0.75, 0.75, 5)], bigSkip: LOW ? 2 : 0,
@@ -530,7 +592,70 @@ function envPlan(LOW) {
     small: [T('Bush_Flowers', 0.6, 0.6, 0.5), T('Plant_1', 0.7, 0.7, 0.5), T('Bush', 0.5, 0.5, 0.5)],
   };
 }
+// ---------- چمن زنده: تیغه‌های سه‌بعدی که در باد موج می‌خورند و زیر پای قهرمان‌ها کنار می‌روند ----------
+// تکه‌های ۸×۸ متری (فقط تکه‌های جلوی دوربین کشیده می‌شوند)؛ رنگ هر تیغه از رنگ همان نقطه‌ی زمین، ریشه تیره و نوک روشن
+const GCH = 8;
+function grassField(world, L, Rr, gcol, tick, dens) {
+  const bp = new Float32Array([-0.5, 0, 0, 0.5, 0, 0, -0.4, 0.38, 0, 0.4, 0.38, 0, -0.22, 0.74, 0, 0.22, 0.74, 0, 0, 1, 0]);
+  const bi = [0, 1, 2, 2, 1, 3, 2, 3, 4, 4, 3, 5, 4, 5, 6];
+  const push = Array.from({ length: 16 }, () => new THREE.Vector3()), UT = { value: 0 }, UP = { value: push };
+  const mat = new THREE.MeshLambertMaterial({ side: THREE.DoubleSide });
+  mat.onBeforeCompile = sh => {
+    sh.uniforms.uT = UT; sh.uniforms.uPush = UP;
+    sh.vertexShader = `uniform float uT; uniform vec3 uPush[16]; attribute vec4 aP; attribute vec4 aQ; attribute vec3 aC;
+varying vec3 vGC; varying float vGY; varying float vGust; varying vec2 vGW;
+` + sh.vertexShader
+      .replace('#include <beginnormal_vertex>', 'vec3 objectNormal = normalize(vec3(sin(aP.z) * 0.25, 1.0, cos(aP.z) * 0.25));')
+      .replace('#include <begin_vertex>', `float gy = position.y, ca = cos(aP.z), sa = sin(aP.z);
+      vec2 wp = aP.xy + vec2(modelMatrix[3].x, modelMatrix[3].z);
+      float gust = smoothstep(0.35, 1.0, sin(uT * 0.9 + wp.x * 0.11 - wp.y * 0.07) * 0.5 + 0.5);
+      float wv = sin(uT * 1.9 + dot(wp, vec2(0.31, 0.19)) + aQ.z) * 0.5 + sin(uT * 3.3 + dot(wp, vec2(-0.17, 0.41)) + aQ.z * 2.0) * 0.22;
+      vec2 off = vec2(0.82, 0.57) * (0.04 + wv * 0.2 + gust * 0.45);
+      vec2 pu = vec2(0.0);
+      if (gy > 0.0) for (int i = 0; i < 16; i++) { vec3 u = uPush[i]; if (u.z <= 0.0) continue; vec2 d = wp - u.xy; float l = length(d);
+        pu += d / max(l, 0.05) * (1.0 - smoothstep(u.z * 0.35, u.z, l)) * 0.95; }
+      off = off * (1.0 - min(1.0, length(pu))) + pu; float ol = length(off); if (ol > 0.85) off *= 0.85 / ol;
+      vec3 transformed = vec3(position.x * aQ.y * ca, gy * aP.w, -position.x * aQ.y * sa);
+      transformed += vec3(sa, 0.0, ca) * aQ.x * gy * gy * aP.w;
+      transformed.xz += off * gy * gy * aP.w;
+      transformed.y *= sqrt(max(0.25, 1.0 - dot(off, off) * 0.75));
+      transformed.xz += aP.xy;
+      vGC = aC * aQ.w; vGY = gy; vGust = gust; vGW = wp;`);
+    sh.fragmentShader = 'varying vec3 vGC; varying float vGY; varying float vGust; varying vec2 vGW;\n' + sh.fragmentShader
+      .replace('#include <normal_fragment_maps>', '#include <normal_fragment_maps>\n      normal = normalize(vNormal);')
+      .replace('#include <color_fragment>', `#include <color_fragment>
+      diffuseColor.rgb *= vGC * mix(0.42, 1.34, vGY) * (1.0 + vGust * vGY * 0.2);
+      diffuseColor.rgb = mix(diffuseColor.rgb, diffuseColor.rgb * vec3(1.1, 1.07, 0.7), vGY * vGY * 0.55);`);
+  };
+  mat.customProgramCacheKey = () => 'grassBlades';
+  let s = 1234567; const r = () => ((s = (s * 16807) % 2147483647) / 2147483647);
+  const geos = [], n0 = Math.ceil((Rr + 1) / GCH);
+  for (let cx = -n0; cx < n0; cx++) for (let cz = -n0; cz < n0; cz++) {
+    const x0 = cx * GCH, z0 = cz * GCH, ox = x0 + GCH / 2, oz = z0 + GCH / 2; if (Math.hypot(ox, oz) > Rr + GCH * 0.75) continue;
+    const P = [], Q = [], Cc = [], N = GCH * GCH * dens;
+    for (let i = 0; i < N; i++) {
+      const x = x0 + r() * GCH, z = z0 + r() * GCH, rr = Math.hypot(x, z), cl = fbm(x * 0.35 + 5, 3, z * 0.35);
+      if (r() > 0.25 + cl * 1.1) continue;
+      if (rr > Rr - 0.7 || rr < POOL_R + 2.5 || L.onPath(x, z, 0.4)) continue;
+      if (PAVS.some(p => (p.x - x) ** 2 + (p.z - z) ** 2 < (PAV_R + 1.55) ** 2) || L.beds.some(b => (b.x - x) ** 2 + (b.z - z) ** 2 < 4.4)) continue;
+      const c = gcol(x, z);
+      P.push(x - ox, z - oz, r() * 6.283, 0.24 + r() * 0.22 + cl * 0.14);
+      Q.push((r() - 0.3) * 0.8, 0.065 + r() * 0.04, r() * 6.283, 0.78 + r() * 0.44);
+      Cc.push(c.r, c.g, c.b);
+    }
+    const n = P.length / 4; if (!n) continue;
+    const g = new THREE.InstancedBufferGeometry(); g.setIndex(bi); g.setAttribute('position', new THREE.BufferAttribute(bp, 3));
+    g.setAttribute('aP', new THREE.InstancedBufferAttribute(new Float32Array(P), 4)); g.setAttribute('aQ', new THREE.InstancedBufferAttribute(new Float32Array(Q), 4)); g.setAttribute('aC', new THREE.InstancedBufferAttribute(new Float32Array(Cc), 3));
+    g.instanceCount = n; g.boundingSphere = new THREE.Sphere(new THREE.Vector3(0, 0.3, 0), GCH * 0.75); g.boundingBox = new THREE.Box3(new THREE.Vector3(-GCH / 2 - 1, 0, -GCH / 2 - 1), new THREE.Vector3(GCH / 2 + 1, 1, GCH / 2 + 1));
+    const m = new THREE.Mesh(g, mat); m.position.set(ox, 0, oz); m.receiveShadow = true; m.castShadow = false; m.raycast = () => {}; world.add(m); geos.push(g);
+  }
+  tick.push(t => { UT.value = t; });
+  world.userData.grassPush = push;
+  return geos;
+}
+
 export function buildGarden(world, LOW, theme = 'bagh') {
+  OCC_SMOOTH = !LOW;
   TH = THEMES[theme] || THEMES.bagh; const KV = TH.tall === 'palm';
   const Rr = RULES.arenaR, L = layout(), tick = [];
 
@@ -543,7 +668,7 @@ export function buildGarden(world, LOW, theme = 'bagh') {
   for (const a of AOC) { const i0 = Math.floor((a[0] - a[2] * 1.8) / 4), i1 = Math.floor((a[0] + a[2] * 1.8) / 4), j0 = Math.floor((a[1] - a[2] * 1.8) / 4), j1 = Math.floor((a[1] + a[2] * 1.8) / 4);
     for (let i = i0; i <= i1; i++) for (let j = j0; j <= j1; j++) { const k = aoKey(i, j); (AOG.get(k) || AOG.set(k, []).get(k)).push(a); } }
   const aoAt = (x, z) => { let o = 1; for (const a of AOG.get(aoKey(Math.floor(x / 4), Math.floor(z / 4))) || []) { const d2 = ((x - a[0]) ** 2 + (z - a[1]) ** 2) / (a[2] * a[2]); if (d2 < 3.3) o *= 1 - a[3] * Math.exp(-d2 * 1.1); } return o; };
-  paint(ground, (x, y, z) => {
+  const gcol = (x, z) => {
     const r = Math.hypot(x, z), n = fbm(x * 0.06, 0, z * 0.06), n2 = fbm(x * 0.2 + 9, 1, z * 0.2);
     // چمن پررنگ با لکه‌های درشت زرد-سبز و سبز تیره
     C.set(TH.ground[0]).lerp(C2.set(TH.ground[1]), Math.min(1, Math.max(0, (n - 0.33) * 2.4))).lerp(C2.set(TH.ground[2]), Math.min(0.8, Math.max(0, n2 - 0.5) * 2.4));
@@ -553,12 +678,15 @@ export function buildGarden(world, LOW, theme = 'bagh') {
     // رگه‌های ریز نقاشی‌وار و سایه‌ی محیطی
     const n3 = fbm(x * 0.45 + 3, 2, z * 0.45); C.multiplyScalar(0.94 + n3 * 0.12);
     return C.multiplyScalar(aoAt(x, z));
-  });
-  const GT = ENV && ENV.gtex && ENV.gtex.grass_d ? ENV.gtex : null;
+  };
+  paint(ground, (x, y, z) => gcol(x, z));
+  const GT = ENV && ENV.gtex && ENV.gtex.grass_d ? ENV.gtex : null, BLADES = !!GT && !KV && !TH.snow && !LOW && !DBG.has('nograss');
   let gmat;
-  if (GT) gmat = groundMat(GT, KV ? { d: 'sand', sc: 1 / 7, str: 0.75, ns: 1.3 } : TH.snow ? { d: 'snow', sc: 1 / 3.2, str: 0.7, ns: 0.9 } : { d: 'grass', sc: 1 / 5, str: 1.0, ns: 1.4, mow: 0.05, hue: 1 });
+  if (GT) gmat = groundMat(GT, KV ? { d: 'sand', sc: 1 / 7, str: 0.75, ns: 1.3 } : TH.snow ? { d: 'snow', sc: 1 / 3.2, str: 0.7, ns: 0.9 } : { d: 'grass', sc: 1 / 5, str: 1.0, ns: 1.4, mow: 0.05, hue: 1, under: BLADES ? 0.84 : 0 });
   else { gmat = lam({ vertexColors: true, map: KV ? sandDetail() : TH.snow ? snowDetail() : grassDetail() }); gmat.map.repeat.set(S / 5, S / 5); }
   const gm = new THREE.Mesh(ground, gmat); gm.receiveShadow = true; world.add(gm);
+  // چمن زنده فقط در باغ (گوشی ضعیف: بی‌چمن)
+  const GR = BLADES ? grassField(world, L, Rr, gcol, tick, 26) : [];
 
   // آجرفرش: صلیب چهارباغ، حلقه‌ی میانی و میدان گرد حوض؛ بافت هم‌راستای جهان تا درزها یکی باشند
   const pave = GT ? paveMat(GT, 1 / 2.4, KV ? { tint: [1.1, 1.0, 0.86] } : TH.snow ? { snow: 1, tint: [0.95, 0.95, 1.0] } : {}) : lam({ map: pavingTex() }), worldUV = (g, k = 0.25) => { const p = g.attributes.position, uv = new Float32Array(p.count * 2); for (let i = 0; i < p.count; i++) { uv[i * 2] = p.getX(i) * k; uv[i * 2 + 1] = p.getZ(i) * k; } g.setAttribute('uv', new THREE.BufferAttribute(uv, 2)); return g; };
@@ -591,8 +719,8 @@ export function buildGarden(world, LOW, theme = 'bagh') {
   const stone = slam({ color: '#f1e6cc' });
   const fp = [[0.001, 0], [1.2, 0], [1.2, 0.3], [0.7, 0.45], [0.55, 0.9], [0.9, 1.05], [1.9, 1.2], [2.0, 1.4], [1.85, 1.45], [0.5, 1.3], [0.32, 1.7], [0.35, 2.1], [0.9, 2.25], [0.95, 2.4], [0.85, 2.43], [0.25, 2.35], [0.18, 2.7], [0.001, 2.75]];
   const fountain = new THREE.Mesh(new THREE.LatheGeometry(fp.map(([r, y]) => new THREE.Vector2(r, y)), 24), stone); fountain.castShadow = fountain.receiveShadow = true; world.add(fountain);
-  const bowlW = new THREE.Mesh(new THREE.CircleGeometry(1.8, 24).rotateX(-Math.PI / 2), waterMat('pool')); bowlW.position.y = 1.38; world.add(bowlW); tick.push(t => bowlW.material.uniforms.uT.value = t);
-  const spray = fountainSpray(LOW ? 110 : 220, 2.7); world.add(spray); tick.push((t, px) => { spray.material.uniforms.uT.value = t; spray.material.uniforms.uPx.value = px; });
+  const bowlW = new THREE.Mesh(new THREE.CircleGeometry(1.8, 24).rotateX(-Math.PI / 2), waterMat('bowl')); bowlW.position.y = 1.38; world.add(bowlW); tick.push(t => bowlW.material.uniforms.uT.value = t);
+  const spray = fountainSpray(LOW ? 110 : 220, 2.7); spray.visible = !TH.snow; world.add(spray); tick.push((t, px) => { spray.material.uniforms.uT.value = t; spray.material.uniforms.uPx.value = px; });
 
   // جوی‌های چهارگانه از حوض تا خیابان حلقه‌ای، با لبه‌ی سنگی
   const chLen = MID - 1.45 - (POOL_R + 2.3), chM = waterMat('chan', 0.7); tick.push(t => chM.uniforms.uT.value = t);
@@ -606,8 +734,8 @@ export function buildGarden(world, LOW, theme = 'bagh') {
   const folM = lam({ vertexColors: true });
   // درخت‌هایی که جلوی گروه بازیکن را می‌گیرند شطرنجی و نیمه‌شفاف می‌شوند (فقط بخش بلند، نه بوته‌ها)
   const focus = { value: new THREE.Vector3(0, 0, -999) }; world.userData.focus = focus.value;
-  const SNOWY = TH.snow ? 1 : 0; folM.onBeforeCompile = sh => { occlude(sh, focus); leafy(sh, SNOWY); };
-  folM.customProgramCacheKey = () => 'occl-leaf' + SNOWY;
+  const SNOWY = TH.snow ? 1 : 0, OSM = OCC_SMOOTH ? 1 : 0; folM.onBeforeCompile = sh => { occlude(sh, focus); leafy(sh, SNOWY); };
+  folM.alphaToCoverage = OCC_SMOOTH; folM.customProgramCacheKey = () => 'occl-leaf' + SNOWY + OSM;
   for (const k in ENVM) delete ENVM[k];
   const E = ENV ? envPlan(LOW) : null, A2 = !LOW;
   // درخت‌های درون باغ: سرو بلند (کاج باریک‌شده)، در کویر نخل، در برف کاج پربرف
@@ -732,7 +860,6 @@ export function buildGarden(world, LOW, theme = 'bagh') {
   // ---------- کوشک‌های گنبددار: سکوی هشت‌گوش، هشت ستون، کمربند کاشی و گنبد فیروزه‌ای ----------
   {
     // سقف کوشک: اگر گروه بازیکن زیرش یا کنارش باشد سقف نرم و نیمه‌شفاف می‌شود (شفافیت واقعی، نه شطرنجی) تا دید بسته نشود
-    const OCC_AMT = OCCL_TEST.replace('if (occB4(gl_FragCoord.xy) < a) discard;', 'occA = max(occA, a);');
     const ditherM = m => { m.transparent = true; m.onBeforeCompile = sh => {
       stylize(sh); sh.uniforms.uFocus = focus;
       sh.vertexShader = 'varying vec3 vWP; varying vec2 vPC;\n' + sh.vertexShader.replace('#include <project_vertex>', '#include <project_vertex>\n vWP = (modelMatrix * vec4(transformed, 1.0)).xyz; vPC = modelMatrix[3].xz;');
@@ -740,7 +867,7 @@ export function buildGarden(world, LOW, theme = 'bagh') {
       float occA = 0.0;
       { vec2 dp = uFocus.xz - vPC; dp.y += 1.0;
         if (uFocus.z > -900.0) occA = 0.8 * (1.0 - smoothstep(${(PAV_R - 0.4).toFixed(2)}, ${(PAV_R + 0.9).toFixed(2)}, length(dp)));
-        ${OCC_AMT} }`).replace('#include <color_fragment>', '#include <color_fragment>\n      diffuseColor.a *= 1.0 - occA;'); occlVert(sh); }; m.customProgramCacheKey = () => 'roofFade'; return m; };
+        ${OCCL_AMT} }`).replace('#include <color_fragment>', '#include <color_fragment>\n      diffuseColor.a *= 1.0 - occA;'); occlVert(sh); }; m.customProgramCacheKey = () => 'roofFade'; return m; };
     const plat = new THREE.ExtrudeGeometry(oct(PAV_R), { depth: 0.24, bevelEnabled: true, bevelSize: 0.06, bevelThickness: 0.06, bevelSegments: 1 }).rotateX(-Math.PI / 2);
     const step = new THREE.ExtrudeGeometry(oct(PAV_R + 0.45), { depth: 0.1, bevelEnabled: false }).rotateX(-Math.PI / 2);
     const colG = mergeGeometries([new THREE.CylinderGeometry(0.13, 0.15, 2.3, 10).translate(0, 1.25, 0), new THREE.CylinderGeometry(0.22, 0.22, 0.16, 10).translate(0, 0.18, 0), new THREE.CylinderGeometry(0.24, 0.16, 0.22, 10).translate(0, 2.45, 0)].map(g => { g.deleteAttribute('uv'); return g.toNonIndexed(); }));
@@ -805,6 +932,6 @@ export function buildGarden(world, LOW, theme = 'bagh') {
   }
   world.userData.tick = (t, px) => { for (const f of tick) f(t, px); };
   // پله‌ی سبک برای گوشی‌های کند: نیمی از چمن و گل‌های ریز، بدون پروانه
-  world.userData.lite = () => { tm.count = tm.count >> 1; dz.count = dz.count >> 1; world.traverse(o => { if (o.userData.lite === 1) o.visible = false; }); };
+  world.userData.lite = () => { GR.forEach(g => { g.instanceCount = g.instanceCount >> 1; }); tm.count = tm.count >> 1; dz.count = dz.count >> 1; world.traverse(o => { if (o.userData.lite === 1) o.visible = false; }); };
 }
 export { rbox, paint, solid, smooth, fbm };
