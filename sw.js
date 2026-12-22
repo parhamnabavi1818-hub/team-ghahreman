@@ -1,5 +1,5 @@
 // تیم قهرمان: حافظه‌ی آفلاین. صفحه همیشه از شبکه (اگر بود) تا نسخه‌ی تازه برسد؛ مدل‌ها، بافت‌ها و کدها از حافظه، و در پس‌زمینه تازه می‌شوند
-const C = 'tg-d84db53-12222033';
+const C = 'tg-b5f86bf-12230117';
 self.addEventListener('install', e => self.skipWaiting());
 self.addEventListener('activate', e => e.waitUntil(caches.keys().then(ks => Promise.all(ks.filter(k => k !== C).map(k => caches.delete(k)))).then(() => self.clients.claim())));   // نسخه‌ی تازه: حافظه‌ی کهنه پاک
 self.addEventListener('fetch', e => {

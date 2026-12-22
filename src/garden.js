@@ -595,7 +595,7 @@ function envPlan(LOW) {
 // ---------- چمن زنده: تیغه‌های سه‌بعدی که در باد موج می‌خورند و زیر پای قهرمان‌ها کنار می‌روند ----------
 // تکه‌های ۸×۸ متری (فقط تکه‌های جلوی دوربین کشیده می‌شوند)؛ رنگ هر تیغه از رنگ همان نقطه‌ی زمین، ریشه تیره و نوک روشن
 const GCH = 8;
-function grassField(world, L, Rr, gcol, tick, dens) {
+function grassField(world, L, Rr, gcol, tick, dens, o = {}) {
   const bp = new Float32Array([-0.5, 0, 0, 0.5, 0, 0, -0.4, 0.38, 0, 0.4, 0.38, 0, -0.22, 0.74, 0, 0.22, 0.74, 0, 0, 1, 0]);
   const bi = [0, 1, 2, 2, 1, 3, 2, 3, 4, 4, 3, 5, 4, 5, 6];
   const push = Array.from({ length: 16 }, () => new THREE.Vector3()), UT = { value: 0 }, UP = { value: push };
@@ -625,9 +625,10 @@ varying vec3 vGC; varying float vGY; varying float vGust; varying vec2 vGW;
       .replace('#include <normal_fragment_maps>', '#include <normal_fragment_maps>\n      normal = normalize(vNormal);')
       .replace('#include <color_fragment>', `#include <color_fragment>
       diffuseColor.rgb *= vGC * mix(0.42, 1.34, vGY) * (1.0 + vGust * vGY * 0.2);
-      diffuseColor.rgb = mix(diffuseColor.rgb, diffuseColor.rgb * vec3(1.1, 1.07, 0.7), vGY * vGY * 0.55);`);
+      diffuseColor.rgb = mix(diffuseColor.rgb, diffuseColor.rgb * vec3(1.1, 1.07, 0.7), vGY * vGY * 0.55);` + (o.tip ? `
+      diffuseColor.rgb = mix(diffuseColor.rgb, vec3(${o.tip}), vGY * vGY * 0.6);` : ''));
   };
-  mat.customProgramCacheKey = () => 'grassBlades';
+  mat.customProgramCacheKey = () => 'grassBlades' + (o.key || '');
   let s = 1234567; const r = () => ((s = (s * 16807) % 2147483647) / 2147483647);
   const geos = [], n0 = Math.ceil((Rr + 1) / GCH);
   for (let cx = -n0; cx < n0; cx++) for (let cz = -n0; cz < n0; cz++) {
@@ -635,12 +636,12 @@ varying vec3 vGC; varying float vGY; varying float vGust; varying vec2 vGW;
     const P = [], Q = [], Cc = [], N = GCH * GCH * dens;
     for (let i = 0; i < N; i++) {
       const x = x0 + r() * GCH, z = z0 + r() * GCH, rr = Math.hypot(x, z), cl = fbm(x * 0.35 + 5, 3, z * 0.35);
-      if (r() > 0.25 + cl * 1.1) continue;
+      if (o.keep ? !o.keep(cl, r(), x, z) : r() > 0.25 + cl * 1.1) continue;
       if (rr > Rr - 0.7 || rr < POOL_R + 2.5 || L.onPath(x, z, 0.4)) continue;
       if (PAVS.some(p => (p.x - x) ** 2 + (p.z - z) ** 2 < (PAV_R + 1.55) ** 2) || L.beds.some(b => (b.x - x) ** 2 + (b.z - z) ** 2 < 4.4)) continue;
-      const c = gcol(x, z);
-      P.push(x - ox, z - oz, r() * 6.283, 0.24 + r() * 0.22 + cl * 0.14);
-      Q.push((r() - 0.3) * 0.8, 0.065 + r() * 0.04, r() * 6.283, 0.78 + r() * 0.44);
+      const c = gcol(x, z), hs = o.hs || 1;
+      P.push(x - ox, z - oz, r() * 6.283, (0.24 + r() * 0.22 + cl * 0.14) * hs);
+      Q.push((r() - 0.3) * 0.8 * (o.lean || 1), (0.065 + r() * 0.04) * (o.ws || 1), r() * 6.283, 0.78 + r() * 0.44);
       Cc.push(c.r, c.g, c.b);
     }
     const n = P.length / 4; if (!n) continue;
@@ -685,8 +686,11 @@ export function buildGarden(world, LOW, theme = 'bagh') {
   if (GT) gmat = groundMat(GT, KV ? { d: 'sand', sc: 1 / 7, str: 0.75, ns: 1.3 } : TH.snow ? { d: 'snow', sc: 1 / 3.2, str: 0.7, ns: 0.9 } : { d: 'grass', sc: 1 / 5, str: 1.0, ns: 1.4, mow: 0.05, hue: 1, under: BLADES ? 0.84 : 0 });
   else { gmat = lam({ vertexColors: true, map: KV ? sandDetail() : TH.snow ? snowDetail() : grassDetail() }); gmat.map.repeat.set(S / 5, S / 5); }
   const gm = new THREE.Mesh(ground, gmat); gm.receiveShadow = true; world.add(gm);
-  // چمن زنده فقط در باغ (گوشی ضعیف: بی‌چمن)
-  const GR = BLADES ? grassField(world, L, Rr, gcol, tick, 26) : [];
+  // چمن زنده در باغ؛ در کویر بوته‌های خشک پراکنده، در دماوند ساقه‌های خشکی که از برف بیرون زده‌اند (گوشی ضعیف: بی‌چمن)
+  const TUFT = !!GT && (KV || TH.snow) && !LOW && !DBG.has('nograss'), TC1 = new THREE.Color(), TC2 = new THREE.Color();
+  const GR = BLADES ? grassField(world, L, Rr, gcol, tick, 26)
+    : TUFT && KV ? grassField(world, L, Rr, (x, z) => TC1.set('#a8904c').lerp(TC2.set('#6f6a38'), fbm(x * 0.6, 2, z * 0.6)), tick, 22, { key: 'kv', hs: 1.5, ws: 0.7, lean: 1.6, tip: '0.86, 0.76, 0.5', keep: (cl, q, x, z) => { const t = fbm(x * 0.9 + 11, 2, z * 0.9 - 4); return t > 0.62 && q < (t - 0.62) * 9; } })
+    : TUFT ? grassField(world, L, Rr, (x, z) => TC1.set('#8a7a52').lerp(TC2.set('#5d6a48'), fbm(x * 0.6, 2, z * 0.6)), tick, 16, { key: 'sn', hs: 1.25, ws: 0.6, lean: 1.3, tip: '0.78, 0.72, 0.56', keep: (cl, q, x, z) => { const t = fbm(x * 0.8 - 7, 2, z * 0.8 + 3); return t > 0.64 && q < (t - 0.64) * 7; } }) : [];
 
   // آجرفرش: صلیب چهارباغ، حلقه‌ی میانی و میدان گرد حوض؛ بافت هم‌راستای جهان تا درزها یکی باشند
   const pave = GT ? paveMat(GT, 1 / 2.4, KV ? { tint: [1.1, 1.0, 0.86] } : TH.snow ? { snow: 1, tint: [0.95, 0.95, 1.0] } : {}) : lam({ map: pavingTex() }), worldUV = (g, k = 0.25) => { const p = g.attributes.position, uv = new Float32Array(p.count * 2); for (let i = 0; i < p.count; i++) { uv[i * 2] = p.getX(i) * k; uv[i * 2 + 1] = p.getZ(i) * k; } g.setAttribute('uv', new THREE.BufferAttribute(uv, 2)); return g; };
