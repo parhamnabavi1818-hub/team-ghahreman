@@ -9,7 +9,7 @@ import { layout, MID, MID2, POOL_R, PAVS, PAV_R } from './layout.js';
 const TAU = Math.PI * 2;
 // تم نقشه: همان چیدمان (مانع‌ها و جای صندوقچه‌ها یکی است)، ظاهر متفاوت
 export const THEMES = {
-  bagh: { fa: 'باغ چهارباغ', ground: ['#45a03a', '#86c44c', '#287434'], edge: '#2a7230', out: '#4f8a35', tall: 'cypress', blade: ['#6aae3f', '#d8f58e'], tufts: 1, daisy: ['#fffaf0', '#ffe066', '#ff9ec4'], flowers: 1, fly: true,
+  bagh: { fa: 'باغ چهارباغ', ground: ['#4c9a3c', '#8fc052', '#2b6a35'], edge: '#2a7230', out: '#4f8a35', tall: 'cypress', blade: ['#6aae3f', '#d8f58e'], tufts: 1, daisy: ['#fffaf0', '#ffe066', '#ff9ec4'], flowers: 1, fly: true, sat: 1.03,
     sky: '#9fd6f2', fog: '#a9dcf2', hemi: '#e4f2ff', hemiG: '#5f8f3a', sun: '#ffeccc' },
   kavir: { fa: 'کاروانسرای کویر', ground: ['#e9bf7c', '#f6dfa8', '#cf9d5c'], edge: '#c08f55', out: '#e2b070', tall: 'palm', blade: ['#9c8a45', '#e8d98e'], tufts: 0.3, daisy: ['#f3e6c8', '#fff3da', '#e6d2a8'], flowers: 0.22, fly: false,
     sky: '#b9def0', fog: '#efd6a6', hemi: '#fff1dc', hemiG: '#b8875a', sun: '#ffe0aa', warm: 0.15, sat: 0.98 },
@@ -380,6 +380,70 @@ function leafy(sh, snow) {
 let ENV = null;
 export const ENV_TEX = ['PineTree_Leaves', 'PineTree_Bark', 'MapleTree_Leaves_BW', 'MapleTree_Leaves', 'MapleTree_Bark', 'NormalTree_Leaves', 'NormalTree_Bark', 'Bush_Leaves', 'Flowers', 'Grass', 'Rocks', 'Rocks_Desert', 'PalmTree_Leaves', 'PalmTree_Trunk', 'BirchTree_Leaves', 'BirchTree_Bark'];
 export const setEnv = e => { ENV = e; };
+// بافت‌های واقعی زمین (CC0 پولی‌هیون، ساخته‌شده با ground_tex.py): ریزنقش بالاگذر + نقشه‌ی نرمال
+export const GROUND_TEX = ['grass_d', 'grass_n', 'sand_d', 'sand_n', 'snow_d', 'snow_n', 'brick_c', 'brick_n', 'wall_c', 'wall_n', 'adobe_c', 'adobe_n', 'stone_d'];
+// سنگ تراش‌خورده: دانه‌ی ماسه‌سنگ واقعی با نگاشت سه‌سویه در جای جهان + برجستگی ریز از همان دانه
+function stoneDetail(sh, T, str = 0.6) {
+  sh.uniforms.gS = { value: T };
+  sh.fragmentShader = 'uniform sampler2D gS;\n' + sh.fragmentShader
+    .replace('#include <map_fragment>', `#include <map_fragment>
+      vec3 fnS = normalize(cross(dFdx(vSW), dFdy(vSW))); vec3 bwS = pow(abs(fnS), vec3(4.0)); bwS /= bwS.x + bwS.y + bwS.z;
+      float stH = texture2D(gS, vSW.zy * 0.3).r * bwS.x + texture2D(gS, vSW.xz * 0.3).r * bwS.y + texture2D(gS, vSW.xy * 0.3).r * bwS.z;
+      diffuseColor.rgb *= mix(1.0, stH * 2.0, ${str.toFixed(2)});`)
+    .replace('#include <normal_fragment_maps>', `#include <normal_fragment_maps>
+      { vec3 sx = dFdx(-vViewPosition), sy = dFdy(-vViewPosition); float hx = dFdx(stH), hy = dFdy(stH);
+        vec3 r1 = cross(sy, normal), r2 = cross(normal, sx); float det = dot(sx, r1);
+        normal = normalize(abs(det) * normal - sign(det) * (hx * r1 + hy * r2) * 0.25); }`);
+}
+const slam = o => { const m = new THREE.MeshLambertMaterial(o), T = ENV && ENV.gtex && ENV.gtex.stone_d; m.onBeforeCompile = T ? sh => { stylize(sh); stoneDetail(sh, T); } : stylize; if (T) m.customProgramCacheKey = () => 'stone'; return m; };
+// زمین: ریزنقش در جای جهان، دو نمونه با چرخش و اندازه‌ی متفاوت که با نویز درشت درهم می‌شوند تا تکرار دیده نشود
+function groundMat(gt, o) {
+  const m = lam({ vertexColors: true });
+  m.onBeforeCompile = sh => {
+    stylize(sh);
+    sh.uniforms.gD = { value: gt[o.d + '_d'] }; sh.uniforms.gN = { value: gt[o.d + '_n'] };
+    sh.fragmentShader = 'uniform sampler2D gD, gN;\n' + sh.fragmentShader
+      .replace('#include <map_fragment>', `#include <map_fragment>
+        vec2 wuv = vSW.xz * ${o.sc.toFixed(4)};
+        float mk = smoothstep(0.32, 0.68, sn3(vec3(vSW.xz * 0.06, 4.0)));
+        vec2 wuv2 = mat2(0.8, -0.6, 0.6, 0.8) * wuv * 0.41 + 0.37;
+        vec3 dt = mix(texture2D(gD, wuv).rgb, texture2D(gD, wuv2).rgb, mk) * 2.0;
+        diffuseColor.rgb *= mix(vec3(1.0), dt, ${o.str.toFixed(3)});
+        ${o.hue ? `{ float h1 = sn3(vec3(vSW.xz * 0.11, 1.0)) * 0.65 + sn3(vec3(vSW.xz * 0.27, 2.0)) * 0.35;
+          diffuseColor.rgb *= mix(vec3(0.78, 0.9, 0.92), vec3(1.16, 1.08, 0.78), smoothstep(0.25, 0.75, h1)); }` : ''}
+        ${o.mow ? `{ vec2 ce = vSW.xz / 2.5; vec2 fe = abs(fract(ce) - 0.5); float ck = mod(floor(ce.x) + floor(ce.y), 2.0) * 2.0 - 1.0;
+          diffuseColor.rgb *= 1.0 + ${o.mow.toFixed(3)} * ck * smoothstep(0.5, 0.42, max(fe.x, fe.y)); }` : ''}`)
+      .replace('#include <normal_fragment_maps>', `#include <normal_fragment_maps>
+        { vec3 t1 = texture2D(gN, wuv).xyz * 2.0 - 1.0, t2 = texture2D(gN, wuv2).xyz * 2.0 - 1.0;
+          t2.xy = t2.xy * mat2(0.8, -0.6, 0.6, 0.8);
+          vec3 tn = mix(t1, t2, mk); tn.xy *= ${o.ns.toFixed(3)};
+          normal = normalize((viewMatrix * vec4(normalize(vec3(tn.x, tn.z, tn.y)), 0.0)).xyz); }`);
+  };
+  m.customProgramCacheKey = () => 'grd-' + o.d + o.mow;
+  return m;
+}
+// آجرفرش جناغی واقعی با نقشه‌ی نرمال (فقط رویه‌های افقی)
+function paveMat(gt, sc, o = {}) {
+  const m = lam({});
+  m.onBeforeCompile = sh => {
+    stylize(sh);
+    sh.uniforms.gD = { value: gt.brick_c }; sh.uniforms.gN = { value: gt.brick_n };
+    sh.fragmentShader = 'uniform sampler2D gD, gN;\n' + sh.fragmentShader
+      .replace('#include <map_fragment>', `#include <map_fragment>
+        vec2 wuv = vSW.xz * ${sc.toFixed(4)};
+        vec3 bc = texture2D(gD, wuv).rgb; float sk = 0.0;
+        diffuseColor.rgb *= bc * vec3(${(o.tint || [1, 1, 1]).map(v => v.toFixed(3)).join(',')}) * (0.92 + 0.16 * sn3(vec3(vSW.xz * 0.35, 2.0)));
+        ${o.snow ? `{ float lum = dot(bc, vec3(0.3, 0.59, 0.11)), mort = 1.0 - smoothstep(0.03, 0.08, lum);
+          float pn = sn3(vec3(vSW.xz * 0.9, 5.0)) * 0.6 + sn3(vec3(vSW.xz * 3.1, 1.0)) * 0.4;
+          sk = clamp(mort * 0.85 + smoothstep(0.6, 0.8, pn), 0.0, 1.0);
+          diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.9, 0.94, 1.0), sk); }` : ''}`)
+      .replace('#include <normal_fragment_maps>', `#include <normal_fragment_maps>
+        { vec3 tn = texture2D(gN, wuv).xyz * 2.0 - 1.0; tn.xy *= 1.4 * (1.0 - sk * 0.8);
+          normal = normalize((viewMatrix * vec4(normalize(vec3(tn.x, tn.z, tn.y)), 0.0)).xyz); }`);
+  };
+  m.customProgramCacheKey = () => 'pave' + (o.snow ? 's' : '') + (o.tint || '');
+  return m;
+}
 const ENVL_FN = `varying vec3 vEW; varying vec3 vEB;
 float eh(vec3 p) { p = fract(p * 0.3183099 + 0.1); p *= 17.0; return fract(p.x * p.y * p.z * (p.x + p.y + p.z)); }
 float en(vec3 x) { vec3 i = floor(x), f = fract(x); f = f * f * (3.0 - 2.0 * f);
@@ -441,9 +505,9 @@ function envPlan(LOW) {
     out: [T('PalmTree_3', 1.0, 1.0, 4.5), T('DeadTree_9', 1.0, 1.0, 3)], outSkip: 2,
     big: [T('PalmTree_1', 1.15, 1.2, 6), T('DeadTree_6', 0.75, 0.75, 5), T('PalmTree_2', 1.1, 1.15, 6)], bigSkip: 2,
     pom: [T('PalmTree_5', 1.0, 1.0, 2), T('DeadTree_5', 0.9, 0.9, 2.6)],
-    bush: [T('Bush_Small', 0.75, 0.7, 0.8, { tint: { Bush_Leaves: '#b9b06a' } }), T('Plant_2', 1.0, 1.0, 0.6, { tint: { Flowers: '#d8c88a' } })],
+    bush: [T('Bush', 0.75, 0.7, 0.8, { tint: { Bush_Leaves: '#b9b06a' } }), T('Plant_2', 1.0, 1.0, 0.6, { tint: { Flowers: '#d8c88a' } })],
     flow: ['Plant_2', 'Flower_4_Clump', 'Grass_Small'], grass: 'Grass_Small', grassTint: '#c8b878',
-    small: [T('Bush_Small', 0.5, 0.45, 0.5, { tint: { Bush_Leaves: '#a8a060' } }), T('DeadTree_9', 0.22, 0.2, 0.6), T('Plant_2', 0.8, 0.7, 0.4, { tint: { Flowers: '#c8b878' } })],
+    small: [T('Bush', 0.5, 0.45, 0.5, { tint: { Bush_Leaves: '#a8a060' } }), T('DeadTree_9', 0.22, 0.2, 0.6), T('Plant_2', 0.8, 0.7, 0.4, { tint: { Flowers: '#c8b878' } })],
   };
   if (TH.snow) return {
     o: { rock: 'Rocks_Desert', tint: { PineTree_Leaves: '#4a8a6a', Bush_Leaves: '#6a9a78', PineTree_Bark: '#b89a80', Rock: '#b4bfcc' } },
@@ -451,9 +515,9 @@ function envPlan(LOW) {
     out: [T('PineTree_5', 0.85, 1.0, 4.3), T('PineTree_3', 1.1, 1.5, 3.5)],
     big: [T('PineTree_2', 1.0, 1.05, 7), T('PineTree_4', 1.15, 1.3, 5.8), T('DeadTree_10', 0.75, 0.75, 5)], bigSkip: LOW ? 2 : 0,
     pom: [T('PineTree_3', 1.0, 1.1, 2.6), T('PineTree_5', 0.7, 0.75, 3.2)],
-    bush: [T('Bush_Small', 0.75, 0.75, 0.8), T('Bush', 0.8, 0.8, 0.7)],
-    flow: ['Grass_Small'], grass: 'Grass_Small', grassTint: '#9fb8a8',
-    small: [T('Bush_Small', 0.5, 0.5, 0.5), T('PineTree_5', 0.22, 0.2, 0.9)],
+    bush: [T('Bush', 0.75, 0.75, 0.8), T('Bush', 0.8, 0.8, 0.7)],
+    flow: ['Grass_Small'], grass: 'Grass_Small', grassTint: '#c4d6ca',
+    small: [T('Bush', 0.5, 0.5, 0.5), T('PineTree_5', 0.22, 0.2, 0.9)],
   };
   return {
     o: { rock: 'Rocks_Desert', tint: { Rock: '#e6e0d6' } },
@@ -461,9 +525,9 @@ function envPlan(LOW) {
     out: [T('PineTree_5', 0.5, 1.1, 4.7, cyp), T('PineTree_2', 0.4, 0.66, 4.6, cyp)],
     big: [T('MapleTree_1', 0.95, 1.15, 5.6, green), T('NormalTree_5', 1.5, 1.7, 5), T('MapleTree_5', 0.85, 1.1, 5.6, green)], bigSkip: LOW ? 2 : 0,
     pom: [T('NormalTree_5', 0.85, 0.85, 2.6, { tint: { NormalTree_Leaves: '#8cc060' } })], fruit: 1, cards: 1,
-    bush: [T('Bush_Flowers', 1.0, 0.95, 0.8), T('Bush_Large_Flowers', 0.9, 0.9, 1.2), T('Bush', 0.95, 0.95, 0.7)],
+    bush: [T('Bush_Flowers', 1.0, 0.95, 0.8), T('Bush_Flowers', 1.35, 1.3, 1.2), T('Bush', 0.95, 0.95, 0.7)],
     flow: ['Flower_1_Clump', 'Flower_2_Clump', 'Flower_3_Clump', 'Flower_4_Clump', 'Flower_5_Clump', 'Plant_Flowers', 'Plant_1'], grass: 'Grass_Large', grassTint: '#78b844',
-    small: [T('Bush_Small_Flowers', 0.55, 0.55, 0.5), T('Plant_1', 0.7, 0.7, 0.5), T('Bush_Small', 0.5, 0.5, 0.5)],
+    small: [T('Bush_Flowers', 0.6, 0.6, 0.5), T('Plant_1', 0.7, 0.7, 0.5), T('Bush', 0.5, 0.5, 0.5)],
   };
 }
 export function buildGarden(world, LOW, theme = 'bagh') {
@@ -490,10 +554,14 @@ export function buildGarden(world, LOW, theme = 'bagh') {
     const n3 = fbm(x * 0.45 + 3, 2, z * 0.45); C.multiplyScalar(0.94 + n3 * 0.12);
     return C.multiplyScalar(aoAt(x, z));
   });
-  const gm = new THREE.Mesh(ground, lam({ vertexColors: true, map: KV ? sandDetail() : TH.snow ? snowDetail() : grassDetail() })); gm.material.map.repeat.set(S / 5, S / 5); gm.receiveShadow = true; world.add(gm);
+  const GT = ENV && ENV.gtex && ENV.gtex.grass_d ? ENV.gtex : null;
+  let gmat;
+  if (GT) gmat = groundMat(GT, KV ? { d: 'sand', sc: 1 / 7, str: 0.75, ns: 1.3 } : TH.snow ? { d: 'snow', sc: 1 / 3.2, str: 0.7, ns: 0.9 } : { d: 'grass', sc: 1 / 5, str: 1.0, ns: 1.4, mow: 0.05, hue: 1 });
+  else { gmat = lam({ vertexColors: true, map: KV ? sandDetail() : TH.snow ? snowDetail() : grassDetail() }); gmat.map.repeat.set(S / 5, S / 5); }
+  const gm = new THREE.Mesh(ground, gmat); gm.receiveShadow = true; world.add(gm);
 
   // آجرفرش: صلیب چهارباغ، حلقه‌ی میانی و میدان گرد حوض؛ بافت هم‌راستای جهان تا درزها یکی باشند
-  const pave = lam({ map: pavingTex() }), worldUV = (g, k = 0.25) => { const p = g.attributes.position, uv = new Float32Array(p.count * 2); for (let i = 0; i < p.count; i++) { uv[i * 2] = p.getX(i) * k; uv[i * 2 + 1] = p.getZ(i) * k; } g.setAttribute('uv', new THREE.BufferAttribute(uv, 2)); return g; };
+  const pave = GT ? paveMat(GT, 1 / 2.4, KV ? { tint: [1.1, 1.0, 0.86] } : TH.snow ? { snow: 1, tint: [0.95, 0.95, 1.0] } : {}) : lam({ map: pavingTex() }), worldUV = (g, k = 0.25) => { const p = g.attributes.position, uv = new Float32Array(p.count * 2); for (let i = 0; i < p.count; i++) { uv[i * 2] = p.getX(i) * k; uv[i * 2 + 1] = p.getZ(i) * k; } g.setAttribute('uv', new THREE.BufferAttribute(uv, 2)); return g; };
   const pg = [];
   for (const rot of [0, Math.PI / 2]) pg.push(new THREE.PlaneGeometry(3.3, Rr * 2 + 1, 1, 40).rotateX(-Math.PI / 2).rotateY(rot).translate(0, 0.03, 0));
   pg.push(new THREE.RingGeometry(MID - 1.35, MID + 1.35, 160, 2).rotateX(-Math.PI / 2).translate(0, 0.035, 0));
@@ -509,18 +577,18 @@ export function buildGarden(world, LOW, theme = 'bagh') {
     if (!onOther(d, sg, 'z') && Math.hypot(sg, d) < Rr) curbs.push([d, sg, 0]);
   }
   for (const [rr, self] of [[MID - 1.42, 'ring'], [MID + 1.42, 'ring'], [MID2 - 1.17, 'ring2'], [MID2 + 1.17, 'ring2'], [POOL_R + 2.37, 'plaza']]) { const n = Math.round(TAU * rr / 0.92); for (let i = 0; i < n; i++) { const a = i / n * TAU, x = Math.cos(a) * rr, z = Math.sin(a) * rr; if (!onOther(x, z, self)) curbs.push([x, z, -a + Math.PI / 2]); } }
-  world.add(inst(solid(rbox(0.88, 0.16, 0.3, 0.07, 2), '#e2d4b4'), lam({ vertexColors: true }), curbs, ([x, z, ry]) => [x, 0.06, z, 1, ry], false));
+  world.add(inst(solid(rbox(0.88, 0.16, 0.3, 0.07, 2), '#e2d4b4'), slam({ vertexColors: true }), curbs, ([x, z, ry]) => [x, 0.06, z, 1, ry], false));
 
   // حوض هشت‌گوش: لبه‌ی سنگی پخ‌دار، دیواره‌ی کاشی، آب زنده، فواره‌ی سه‌طبقه
   const oct = (r, rot = Math.PI / 8) => { const s = new THREE.Shape(); for (let k = 0; k < 8; k++) { const a = rot + k * Math.PI / 4; s[k ? 'lineTo' : 'moveTo'](Math.sin(a) * r, -Math.cos(a) * r); } s.closePath(); return s; };
   const rimShape = oct(POOL_R); rimShape.holes.push(oct(POOL_R - 0.75));
-  const rim = new THREE.Mesh(new THREE.ExtrudeGeometry(rimShape, { depth: 0.42, bevelEnabled: true, bevelSize: 0.08, bevelThickness: 0.08, bevelSegments: 2 }).rotateX(-Math.PI / 2).translate(0, 0.08, 0), lam({ color: '#efe3c6' }));
+  const rim = new THREE.Mesh(new THREE.ExtrudeGeometry(rimShape, { depth: 0.42, bevelEnabled: true, bevelSize: 0.08, bevelThickness: 0.08, bevelSegments: 2 }).rotateX(-Math.PI / 2).translate(0, 0.08, 0), slam({ color: '#efe3c6' }));
   rim.castShadow = rim.receiveShadow = true; world.add(rim);
   const wallT = tileTex(1); wallT.repeat.set(8, 1);
   const inner = new THREE.Mesh(new THREE.CylinderGeometry((POOL_R - 0.72) / Math.cos(Math.PI / 8) * Math.cos(Math.PI / 8), POOL_R - 0.72, 0.5, 8, 1, true, Math.PI / 8), lam({ map: wallT, side: THREE.BackSide })); inner.position.y = 0.2; world.add(inner);
   const wM = waterMat('pool'); tick.push(t => wM.uniforms.uT.value = t);
   const water = new THREE.Mesh(new THREE.ShapeGeometry(oct(POOL_R - 0.7)).rotateX(-Math.PI / 2), wM); water.position.y = 0.36; world.add(water);
-  const stone = lam({ color: '#f1e6cc' });
+  const stone = slam({ color: '#f1e6cc' });
   const fp = [[0.001, 0], [1.2, 0], [1.2, 0.3], [0.7, 0.45], [0.55, 0.9], [0.9, 1.05], [1.9, 1.2], [2.0, 1.4], [1.85, 1.45], [0.5, 1.3], [0.32, 1.7], [0.35, 2.1], [0.9, 2.25], [0.95, 2.4], [0.85, 2.43], [0.25, 2.35], [0.18, 2.7], [0.001, 2.75]];
   const fountain = new THREE.Mesh(new THREE.LatheGeometry(fp.map(([r, y]) => new THREE.Vector2(r, y)), 24), stone); fountain.castShadow = fountain.receiveShadow = true; world.add(fountain);
   const bowlW = new THREE.Mesh(new THREE.CircleGeometry(1.8, 24).rotateX(-Math.PI / 2), waterMat('pool')); bowlW.position.y = 1.38; world.add(bowlW); tick.push(t => bowlW.material.uniforms.uT.value = t);
@@ -614,8 +682,8 @@ export function buildGarden(world, LOW, theme = 'bagh') {
       envInst(world, E.grass, gr, g => [g.x, 0, g.z, g.k, rnd() * TAU], { tint: { Grass: E.grassTint }, swap: { Grass: 'none' }, h: 0.5 }, focus, false);
       // سنگ‌ریزه و گیاه کوتاه پراکنده روی زمین (فقط تزئین، مانع نیستند)
       const pick = (n, pad) => { const o = []; for (let i = 0; o.length < n && i < 6000; i++) { const a = rnd() * TAU, r = Math.sqrt(rnd()) * (Rr - 0.8), x = Math.cos(a) * r, z = Math.sin(a) * r; if (free(x, z) && !L.onPath(x, z, pad)) o.push({ x, z, k: rnd(), ry: rnd() * TAU }); } return o; };
-      const peb = pick(LOW ? 70 : 160, 0.4);
-      [1, 2, 4].forEach((j, q) => envInst(world, 'Rock_' + j, peb.filter((p, i) => i % 3 === q), p => [p.x, -0.03, p.z, 0.16 + p.k * 0.22, p.ry, 0.1 + p.k * 0.12], E.o, focus, false));
+      const peb = pick(Math.round((LOW ? 70 : 160) * (TH.snow ? 0.35 : 1)), 0.4), pebO = TH.snow ? { ...E.o, tint: { ...E.o.tint, Rock: '#e4eaf2' } } : E.o;
+      [1, 2, 4].forEach((j, q) => envInst(world, 'Rock_' + j, peb.filter((p, i) => i % 3 === q), p => [p.x, -0.03, p.z, 0.16 + p.k * 0.22, p.ry, 0.1 + p.k * 0.12], pebO, focus, false));
       const sp = pick(LOW ? 30 : 70, 0.9);
       E.small.forEach((m, j) => envInst(world, m.n, sp.filter((p, i) => i % E.small.length === j), p => [p.x, 0, p.z, m.s * (0.7 + p.k * 0.5), p.ry, m.sy * (0.7 + p.k * 0.5)], { ...E.o, ...m.o, h: m.h }, focus, false));
     } else {
@@ -629,8 +697,10 @@ export function buildGarden(world, LOW, theme = 'bagh') {
   } }
 
   // دیوار آجری با سرپوش سنگی و ستون‌های گنبددار، چهار ایوان کاشی‌کاری
-  const bT = KV ? adobeTex() : brickTex(); bT.repeat.set(1.5, 0.7);
-  const wallM = lam({ map: bT }), capM = lam({ color: TH.snow ? '#f7fbff' : '#efe3c6' }), domeM = lam({ color: '#2fb7b0' }), domeTM = lam({ map: domeTex() }), tileM = lam({ map: tileTex(1) });
+  const WT = GT && GT.wall_c ? [(KV ? GT.adobe_c : GT.wall_c).clone(), (KV ? GT.adobe_n : GT.wall_n).clone()] : null;
+  const bT = WT ? WT[0] : KV ? adobeTex() : brickTex(); bT.repeat.set(1.5, 0.7);
+  if (WT) { WT[1].repeat.set(1.5, 0.7); for (const t of WT) { t.wrapS = t.wrapT = THREE.RepeatWrapping; t.needsUpdate = true; } }
+  const wallM = lam(WT ? { map: bT, normalMap: WT[1], normalScale: new THREE.Vector2(1.2, 1.2) } : { map: bT }), capM = slam({ color: TH.snow ? '#f7fbff' : '#efe3c6' }), domeM = lam({ color: '#2fb7b0' }), domeTM = lam({ map: domeTex() }), tileM = lam({ map: tileTex(1) });
   const segs = [], pills = [], wn = Math.round(104 * Rr / 36);
   for (let i = 0; i < wn; i++) { const a = i / wn * TAU; if (Math.abs(Math.sin(a * 2)) < 0.25) continue; (i % 6 === 0 ? pills : segs).push({ a }); }
   const wr = Rr + 0.9, onW = (a, f) => [Math.cos(a) * wr, f, Math.sin(a) * wr, 1, -a + Math.PI / 2];
@@ -661,15 +731,16 @@ export function buildGarden(world, LOW, theme = 'bagh') {
 
   // ---------- کوشک‌های گنبددار: سکوی هشت‌گوش، هشت ستون، کمربند کاشی و گنبد فیروزه‌ای ----------
   {
-    // سقف کوشک: اگر گروه بازیکن زیرش یا کنارش باشد کل سقف شطرنجی می‌شود تا دید بسته نشود
-    const ditherM = m => { m.onBeforeCompile = sh => {
+    // سقف کوشک: اگر گروه بازیکن زیرش یا کنارش باشد سقف نرم و نیمه‌شفاف می‌شود (شفافیت واقعی، نه شطرنجی) تا دید بسته نشود
+    const OCC_AMT = OCCL_TEST.replace('if (occB4(gl_FragCoord.xy) < a) discard;', 'occA = max(occA, a);');
+    const ditherM = m => { m.transparent = true; m.onBeforeCompile = sh => {
       stylize(sh); sh.uniforms.uFocus = focus;
       sh.vertexShader = 'varying vec3 vWP; varying vec2 vPC;\n' + sh.vertexShader.replace('#include <project_vertex>', '#include <project_vertex>\n vWP = (modelMatrix * vec4(transformed, 1.0)).xyz; vPC = modelMatrix[3].xz;');
       sh.fragmentShader = 'uniform vec3 uFocus; varying vec3 vWP; varying vec2 vPC;\n' + OCCL_FN + sh.fragmentShader.replace('void main() {', `void main() {
-      vec2 dd = vWP.xz - uFocus.xz; vec2 dp = uFocus.xz - vPC;
-      vec2 f = mod(floor(gl_FragCoord.xy), 2.0);
-      if (dp.x * dp.x + (dp.y + 1.0) * (dp.y + 1.0) < ${((PAV_R + 0.3) ** 2).toFixed(2)}) { if (f.x + f.y < 1.5) discard; }   // زیر کوشک: سه‌چهارم شفاف
-      else { ${OCCL_TEST} }`); occlVert(sh); }; m.customProgramCacheKey = () => 'roofDither'; return m; };
+      float occA = 0.0;
+      { vec2 dp = uFocus.xz - vPC; dp.y += 1.0;
+        if (uFocus.z > -900.0) occA = 0.8 * (1.0 - smoothstep(${(PAV_R - 0.4).toFixed(2)}, ${(PAV_R + 0.9).toFixed(2)}, length(dp)));
+        ${OCC_AMT} }`).replace('#include <color_fragment>', '#include <color_fragment>\n      diffuseColor.a *= 1.0 - occA;'); occlVert(sh); }; m.customProgramCacheKey = () => 'roofFade'; return m; };
     const plat = new THREE.ExtrudeGeometry(oct(PAV_R), { depth: 0.24, bevelEnabled: true, bevelSize: 0.06, bevelThickness: 0.06, bevelSegments: 1 }).rotateX(-Math.PI / 2);
     const step = new THREE.ExtrudeGeometry(oct(PAV_R + 0.45), { depth: 0.1, bevelEnabled: false }).rotateX(-Math.PI / 2);
     const colG = mergeGeometries([new THREE.CylinderGeometry(0.13, 0.15, 2.3, 10).translate(0, 1.25, 0), new THREE.CylinderGeometry(0.22, 0.22, 0.16, 10).translate(0, 0.18, 0), new THREE.CylinderGeometry(0.24, 0.16, 0.22, 10).translate(0, 2.45, 0)].map(g => { g.deleteAttribute('uv'); return g.toNonIndexed(); }));
@@ -678,7 +749,7 @@ export function buildGarden(world, LOW, theme = 'bagh') {
     const domeM2 = ditherM(lam({ map: domeTex() })), beamM = ditherM(lam({ map: beamT, side: THREE.DoubleSide })), capM2 = ditherM(lam({ color: '#efe3c6' })), goldM = ditherM(lam({ color: '#f2c14e', emissive: '#7a4f00' }));
     for (const p of PAVS) {
       const g = new THREE.Group(); g.position.set(p.x, 0, p.z);
-      const s0 = new THREE.Mesh(step, lam({ color: '#d9cba8' })); s0.position.y = 0.01; s0.receiveShadow = true; g.add(s0);
+      const s0 = new THREE.Mesh(step, slam({ color: '#d9cba8' })); s0.position.y = 0.01; s0.receiveShadow = true; g.add(s0);
       const pl = new THREE.Mesh(plat, stone); pl.position.y = 0.06; pl.receiveShadow = true; g.add(pl);
       for (let k = 0; k < 8; k++) { const a = k * Math.PI / 4 + Math.PI / 8, c = new THREE.Mesh(colG, stone); c.position.set(Math.cos(a) * (PAV_R - 0.35), 0.1, Math.sin(a) * (PAV_R - 0.35)); c.castShadow = true; g.add(c); }
       const bm = new THREE.Mesh(beam, beamM); bm.position.y = 2.8; g.add(bm);

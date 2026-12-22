@@ -5,7 +5,7 @@ import * as SkeletonUtils from 'three/addons/utils/SkeletonUtils.js';
 import { mergeGeometries as mergeGeo } from 'three/addons/utils/BufferGeometryUtils.js';
 import { Match } from './sim.js';
 import { api, register, hasId, ID, NetMatch, BASE as MPBASE } from './net.js';
-import { buildGarden, rbox, paint, solid, THEMES, setEnv, ENV_TEX } from './garden.js';
+import { buildGarden, rbox, paint, solid, THEMES, setEnv, ENV_TEX, GROUND_TEX } from './garden.js';
 import { initFX, updateFX, hitSpark, dust, poof, burst, coinFountain, pillar } from './fx.js';
 import { HEROES, HERO_KEYS, FOES, GOLD, RULES, fa } from './data.js';
 import { toon, toonify, addRim, addTeamRim, addOutline } from './style3d.js';
@@ -99,12 +99,14 @@ async function loadAll(onp) {
 async function loadEnv() {
   if (Q.has('noenv')) return;
   const TL = new THREE.TextureLoader();
+  const GTJ = Promise.all(GROUND_TEX.map(n => TL.loadAsync('art/ground/' + n + '.webp').then(t => { t.wrapS = t.wrapT = THREE.RepeatWrapping; t.colorSpace = n === 'brick_c' ? THREE.SRGBColorSpace : THREE.NoColorSpace; t.anisotropy = LOW ? 2 : 8; return t; }).catch(() => null)));
   const [g, ...tx] = await Promise.all([loadModel('env'), ...ENV_TEX.map(n => TL.loadAsync('models/env/' + n + '.webp').then(t => { t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = LOW ? 1 : 4; return t; }).catch(() => null))]);
   const parts = {}; g.scene.traverse(o => { if (!o.isMesh) return; const n = o.name.split('|')[0];
     if (/^Grass/.test(n)) { const nm = o.geometry.attributes.normal; for (let i = 0; i < nm.count; i++) nm.setXYZ(i, 0, 1, 0); }   // علف: نور یکنواخت مثل چمن
     o.geometry.computeBoundingBox(); (parts[n] ??= []).push({ geo: o.geometry, mat: o.material.name }); });
   const tex = {}; ENV_TEX.forEach((n, i) => tex[n] = tx[i]);
-  setEnv({ parts, tex });
+  const gtex = {}; (await GTJ).forEach((t, i) => { if (t) gtex[GROUND_TEX[i]] = t; });
+  setEnv({ parts, tex, gtex });
   const cur = CURMAP; for (const k of Object.keys(MAPG)) { world.remove(MAPG[k]); delete MAPG[k]; } CURMAP = null; useMap(cur || 'bagh');
 }
 // گوشی ضعیف: بافت‌های ۲۰۴۸ به ۱۰۲۴ کوچک می‌شوند (حافظه‌ی گرافیک یک‌چهارم)
@@ -303,23 +305,47 @@ const CH_ASPECT = { choobi: 222 / 228, noqre: 223 / 240, tala: 228 / 255, gohar:
 const CHEST = { glowT: (() => { const c = document.createElement('canvas'); c.width = c.height = 128; const g = c.getContext('2d'), gr = g.createRadialGradient(64, 64, 10, 64, 64, 64); gr.addColorStop(0, 'rgba(255,236,160,0.9)'); gr.addColorStop(0.5, 'rgba(255,214,90,0.35)'); gr.addColorStop(1, 'rgba(255,214,90,0)'); g.fillStyle = gr; g.fillRect(0, 0, 128, 128); return new THREE.CanvasTexture(c); })() };
 function chestType(id) { return id % 2 ? ['tala', 'gohar', 'shahi', 'darafsh'][(id >> 1) % 4] : ['choobi', 'noqre', 'rayegan'][(id >> 1) % 3]; }
 // ---------- کوزه‌های سفالی: رنگ هر نقشه، شکستن با تکه‌های پران ----------
-const JARC = { bagh: ['#1f9a96', '#e9c45a', '#0f5652'], kavir: ['#c9683a', '#f1dfb4', '#7a3a1c'], barf: ['#5f86b0', '#f6fbff', '#2f4d70'] };
-const JARG = {}, JR = [];
-function jarGeo(k) {
-  if (JARG[k]) return JARG[k];
-  const pts = [[0.001, 0], [0.2, 0.0], [0.3, 0.1], [0.36, 0.28], [0.33, 0.46], [0.22, 0.6], [0.13, 0.68], [0.14, 0.76], [0.19, 0.8], [0.17, 0.83], [0.11, 0.78], [0.001, 0.74]].map(([r, y]) => new THREE.Vector2(r, y));
-  const g = new THREE.LatheGeometry(pts, 18), p = g.attributes.position, c = [], [body, band, dark] = JARC[k] || JARC.bagh, C1 = new THREE.Color();
-  for (let i = 0; i < p.count; i++) {
-    const y = p.getY(i), r = Math.hypot(p.getX(i), p.getZ(i));
-    C1.set(body); if (y > 0.36 && y < 0.43) C1.set(band); if (y > 0.74 && r < 0.13) C1.set(dark);
-    if (k === 'barf' && y > 0.52 && r > 0.1) C1.lerp(new THREE.Color('#ffffff'), Math.min(1, (y - 0.52) * 6));
-    C1.multiplyScalar(0.85 + 0.15 * Math.min(1, y * 2)); c.push(C1.r, C1.g, C1.b);
+// کوزه‌ی لعابی ایرانی: نقش با بوم (لعاب فیروزه‌ای و شره‌ی لعاب روی سفال، نوار نقش اسلیمی روی شانه، نوار زرین گردن)
+const JARC = { bagh: ['#1f9a96', '#f3e6c4', '#173f7a', '#b8693a'], kavir: ['#c9683a', '#f1dfb4', '#5a2a14', '#a5522a'], barf: ['#f4f7fb', '#e9f0f8', '#1d4f9a', '#c8d6e8'] };
+const JARG = {}, JARM = {}, JR = [];
+function jarTex(k) {
+  const [body, band, ink, foot] = JARC[k] || JARC.bagh, W = 512, H = 256, cv = document.createElement('canvas'); cv.width = W; cv.height = H;
+  const g = cv.getContext('2d'), Y = v => H * (1 - v);   // v = بلندی / بلندی کوزه
+  const gr = g.createLinearGradient(0, Y(1), 0, Y(0)); gr.addColorStop(0, body); gr.addColorStop(1, body); g.fillStyle = gr; g.fillRect(0, 0, W, H);
+  // پای سفالی بی‌لعاب با لبه‌ی شره‌کرده‌ی لعاب
+  g.fillStyle = foot; g.beginPath(); g.moveTo(0, H); for (let x = 0; x <= W; x += 8) g.lineTo(x, Y(0.2 + 0.035 * Math.sin(x * 0.07) + 0.03 * Math.sin(x * 0.19 + 1) + (x % 64 < 8 ? -0.05 : 0))); g.lineTo(W, H); g.fill();
+  // تیرگی و روشنی لعاب
+  for (let i = 0; i < 70; i++) { g.fillStyle = `rgba(${Math.random() < 0.5 ? '255,255,255,0.07' : '0,20,30,0.07'})`; g.beginPath(); g.ellipse(Math.random() * W, Y(0.25 + Math.random() * 0.7), 10 + Math.random() * 30, 4 + Math.random() * 10, 0, 0, 6.283); g.fill(); }
+  // نوار شانه با نقش اسلیمی
+  const b0 = Y(0.63), b1 = Y(0.45); g.fillStyle = band; g.fillRect(0, b0, W, b1 - b0);
+  g.fillStyle = ink; g.fillRect(0, b0 - 3, W, 3); g.fillRect(0, b1, W, 3);
+  g.strokeStyle = ink; g.fillStyle = ink; g.lineWidth = 3;
+  const cy = (b0 + b1) / 2, hh = (b1 - b0) / 2;
+  for (let x = 0; x < W; x += 64) {
+    g.beginPath(); g.moveTo(x, cy); g.bezierCurveTo(x + 16, cy - hh * 0.9, x + 48, cy + hh * 0.9, x + 64, cy); g.stroke();
+    g.beginPath(); g.ellipse(x + 20, cy - hh * 0.38, 7, 3.5, -0.6, 0, 6.283); g.fill(); g.beginPath(); g.ellipse(x + 44, cy + hh * 0.38, 7, 3.5, -0.6, 0, 6.283); g.fill();
+    g.beginPath(); g.arc(x + 32, cy, 4.5, 0, 6.283); g.fill();
   }
-  g.setAttribute('color', new THREE.Float32BufferAttribute(c, 3)); g.computeVertexNormals(); return (JARG[k] = g);
+  // نقش ریز روی تنه: گل‌های چهارپر
+  g.fillStyle = ink; g.globalAlpha = 0.55;
+  for (let x = 32; x < W; x += 64) for (const v of [0.32]) { const yy = Y(v); for (let a = 0; a < 4; a++) { g.beginPath(); g.ellipse(x + Math.cos(a * 1.571) * 6, yy + Math.sin(a * 1.571) * 6, 5, 3, a * 1.571, 0, 6.283); g.fill(); } }
+  g.globalAlpha = 1;
+  // گردن زرین
+  g.fillStyle = '#e2b04a'; g.fillRect(0, Y(0.9), W, Y(0.86) - Y(0.9)); g.fillStyle = 'rgba(120,70,0,0.5)'; g.fillRect(0, Y(0.86) - 2, W, 2);
+  g.fillStyle = ink; g.fillRect(0, 0, W, Y(0.97));
+  if (k === 'barf') { g.fillStyle = 'rgba(255,255,255,0.92)'; g.beginPath(); g.moveTo(0, 0); for (let x = 0; x <= W; x += 8) g.lineTo(x, Y(0.78 + 0.04 * Math.sin(x * 0.05) + 0.02 * Math.sin(x * 0.17))); g.lineTo(W, 0); g.fill(); }
+  const t = new THREE.CanvasTexture(cv); t.colorSpace = THREE.SRGBColorSpace; t.wrapS = THREE.RepeatWrapping; t.anisotropy = 4; return t;
 }
-const jarM = (() => { const m = new THREE.MeshToonMaterial({ vertexColors: true }); addRim(m); return m; })();
+function jarGeo(k) {
+  if (JARG.g) return JARG.g;
+  const pts = [[0.001, 0], [0.2, 0.0], [0.3, 0.1], [0.36, 0.28], [0.33, 0.46], [0.22, 0.6], [0.13, 0.68], [0.14, 0.76], [0.19, 0.8], [0.17, 0.83], [0.11, 0.78], [0.001, 0.74]].map(([r, y]) => new THREE.Vector2(r, y));
+  const g = new THREE.LatheGeometry(pts, 24), p = g.attributes.position, uv = g.attributes.uv;
+  for (let i = 0; i < p.count; i++) { const y = p.getY(i), r = Math.hypot(p.getX(i), p.getZ(i)); uv.setY(i, y > 0.74 && r < 0.13 ? 0.99 : y / 0.83); }
+  g.computeVertexNormals(); return (JARG.g = g);
+}
+const jarMat = k => JARM[k] || (JARM[k] = (() => { const m = new THREE.MeshPhongMaterial({ map: jarTex(k), shininess: k === 'kavir' ? 18 : 70, specular: k === 'kavir' ? '#3a2a20' : '#9aa8b0' }); addRim(m); return m; })());
 function makeJar(j) {
-  const m = new THREE.Mesh(jarGeo(CURMAP), jarM); m.position.set(j.x, 0, j.z); m.rotation.y = (j.id * 2.39) % 6.28; m.scale.setScalar(1.25); m.castShadow = true;
+  const m = new THREE.Mesh(jarGeo(CURMAP), jarMat(CURMAP)); m.position.set(j.x, 0, j.z); m.rotation.y = (j.id * 2.39) % 6.28; m.scale.setScalar(1.25); m.castShadow = true;
   m.visible = j.on; scene.add(m); JR[j.id] = { m, pop: 0 };
 }
 function jarBreak(e) {
