@@ -787,6 +787,7 @@ function frame(now) {
     tgt.addScaledVector(camLead, 2.2); if (CAMSNAP) camLook.copy(tgt); else camLook.lerp(tgt, damp(5, dt));
     const F = world.userData.focus; if (F) { if (gn) F.set(gx / gn, 1.6 + Math.min(1.5, me.units.length * 0.15), gz / gn); else F.set(0, 0, -999); }
     // چمن زیر پای یکان‌های نزدیک دوربین کنار می‌رود
+    if (world.userData.ambC) world.userData.ambC.set(camLook.x, camLook.z);
     const GP = world.userData.grassPush; if (GP) { let n = 0; for (const v of VIEW.values()) { if (n >= GP.length) break; if (!v.root.visible || v.dead) continue; const p = v.root.position; if (Math.abs(p.x - camLook.x) > 11 || Math.abs(p.z - camLook.z) > 15) continue; GP[n++].set(p.x, p.z, Math.min(1.7, 0.5 + v.h * 0.32)); } for (; n < GP.length; n++) GP[n].z = 0; } const por = innerWidth < innerHeight, wantH = (por ? 12 : 11) * size, wantB = (por ? 7.6 : 7.6) * size;
     camPos.lerp(tmpV.set(camLook.x, wantH, camLook.z + wantB), CAMSNAP ? 1 : damp(9, dt)); CAMSNAP = false; camera.position.copy(camPos); camera.lookAt(camLook.x, 0.6, camLook.z - 0.4); placeSun(camLook.x, camLook.z - 3);
     if (shakeT > 0) { shakeT -= dt; const k = shakeA * Math.max(0, shakeT) * 3; camera.position.x += (Math.random() - 0.5) * k; camera.position.y += (Math.random() - 0.5) * k; if (shakeT <= 0) shakeA = 0; }

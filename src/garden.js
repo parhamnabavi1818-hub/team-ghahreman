@@ -5,6 +5,7 @@ import * as THREE from 'three';
 import { mergeGeometries, mergeVertices } from 'three/addons/utils/BufferGeometryUtils.js';
 import { RULES } from './data.js';
 import { layout, MID, MID2, POOL_R, PAVS, PAV_R } from './layout.js';
+import { ambient } from './ambient.js';
 
 const TAU = Math.PI * 2;
 // تم نقشه: همان چیدمان (مانع‌ها و جای صندوقچه‌ها یکی است)، ظاهر متفاوت
@@ -912,7 +913,7 @@ export function buildGarden(world, LOW, theme = 'bagh') {
     }
   } else if (L.poms.length) world.add(inst(KV ? palmGeo(2, 3.2) : pomTreeGeo(), folM, L.poms, p => [p.x, 0, p.z, p.k * (KV ? 0.9 : 1), p.ry]));
   // ---------- پروانه‌ها روی گل‌ها: بال‌زدن و پرواز آرام ----------
-  if (!LOW && TH.fly) {
+  if (!LOW && TH.fly && DBG.has('oldamb')) {   // جایش را پروانه‌های ambient.js گرفته‌اند
     const wing = new THREE.BufferGeometry(); wing.setAttribute('position', new THREE.Float32BufferAttribute([0, 0, 0, 0.16, 0, 0.1, 0.13, 0, -0.08, 0, 0, 0, -0.16, 0, 0.1, -0.13, 0, -0.08], 3)); wing.computeVertexNormals();
     const NB = 26, bf = new THREE.InstancedMesh(wing, new THREE.MeshBasicMaterial({ side: THREE.DoubleSide }), NB), pal = ['#ff9a2a', '#ffffff', '#6ec8ff', '#ffd23a', '#ff6fae'], B = [];
     for (let i = 0; i < NB; i++) { const a = rnd() * TAU, r = 8 + rnd() * (Rr - 12); B.push({ x: Math.cos(a) * r, z: Math.sin(a) * r, ph: rnd() * 10, sp: 0.4 + rnd() * 0.4, R: 1.5 + rnd() * 2.5 }); bf.setColorAt(i, C.set(pal[i % pal.length])); }
@@ -922,7 +923,7 @@ export function buildGarden(world, LOW, theme = 'bagh') {
   }
 
   // ---------- بارش برف دور دوربین ----------
-  if (TH.snow) {
+  if (TH.snow && DBG.has('oldamb')) {   // جایش را برف ambient.js گرفته است
     const NS = LOW ? 260 : 600, sp = new Float32Array(NS * 3), sv = new Float32Array(NS);
     for (let i = 0; i < NS; i++) { sp[i * 3] = (rnd() - 0.5) * 50; sp[i * 3 + 1] = rnd() * 22; sp[i * 3 + 2] = (rnd() - 0.5) * 50; sv[i] = 1.2 + rnd() * 1.3; }
     const sg = new THREE.BufferGeometry(); sg.setAttribute('position', new THREE.BufferAttribute(sp, 3));
@@ -934,6 +935,7 @@ export function buildGarden(world, LOW, theme = 'bagh') {
       sg.attributes.position.needsUpdate = true;
     });
   }
+  if (!DBG.has('noamb')) ambient(world, theme in THEMES ? theme : 'bagh', LOW, tick);
   world.userData.tick = (t, px) => { for (const f of tick) f(t, px); };
   // پله‌ی سبک برای گوشی‌های کند: نیمی از چمن و گل‌های ریز، بدون پروانه
   world.userData.lite = () => { GR.forEach(g => { g.instanceCount = g.instanceCount >> 1; }); tm.count = tm.count >> 1; dz.count = dz.count >> 1; world.traverse(o => { if (o.userData.lite === 1) o.visible = false; }); };
