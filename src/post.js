@@ -10,6 +10,16 @@ export function makePost(renderer, LOW) {
   const TYPE = hdr ? THREE.HalfFloatType : THREE.UnsignedByteType;
   const maxS = renderer.capabilities.maxSamples || 0;
   const main = new THREE.WebGLRenderTarget(4, 4, { type: TYPE, samples: LOW ? 0 : Math.min(4, maxS), depthBuffer: true });
+  // سایه‌ی ابرهای گذرا: از عمق صحنه جای هر پیکسل در جهان پیدا می‌شود و نقشه‌ی ابر روی زمین و همه‌چیز می‌لغزد
+  const CLOUD = !LOW && renderer.capabilities.isWebGL2;
+  if (CLOUD) { main.depthTexture = new THREE.DepthTexture(4, 4); main.depthTexture.type = THREE.UnsignedIntType; }
+  const cloudTex = (() => { const N = 128, d = new Uint8Array(N * N * 4), G = [];
+    // نویز مقدار تکرارشونده با چند لایه
+    const lat = (k, i, j) => { const n = Math.sin((i % k) * 127.1 + (j % k) * 311.7 + k * 17.3) * 43758.5453; return n - Math.floor(n); };
+    const vn = (k, x, y) => { const i = Math.floor(x), j = Math.floor(y), fx = x - i, fy = y - j, u = fx * fx * (3 - 2 * fx), v = fy * fy * (3 - 2 * fy);
+      const a = lat(k, i, j), b = lat(k, i + 1, j), c = lat(k, i, j + 1), e = lat(k, i + 1, j + 1); return a + (b - a) * u + (c - a) * v + (a - b - c + e) * u * v; };
+    for (let y = 0; y < N; y++) for (let x = 0; x < N; x++) { let n = 0, w = 0.5, t = 0; for (const k of [4, 8, 16, 32]) { n += vn(k, x / N * k, y / N * k) * w; t += w; w *= 0.5; } n /= t; const o = (y * N + x) * 4; d[o] = d[o + 1] = d[o + 2] = Math.round(n * 255); d[o + 3] = 255; }
+    const t = new THREE.DataTexture(d, N, N); t.wrapS = t.wrapT = THREE.RepeatWrapping; t.magFilter = t.minFilter = THREE.LinearFilter; t.needsUpdate = true; return t; })();
   const mk = () => new THREE.WebGLRenderTarget(4, 4, { type: TYPE, depthBuffer: false, minFilter: THREE.LinearFilter, magFilter: THREE.LinearFilter });
   const qa = mk(), qb = mk();
   const cam = new THREE.OrthographicCamera(-1, 1, 1, -1, 0, 1), quad = new THREE.Mesh(new THREE.PlaneGeometry(2, 2)), sc = new THREE.Scene(); sc.add(quad); quad.frustumCulled = false;
@@ -24,12 +34,20 @@ export function makePost(renderer, LOW) {
         c += (texture2D(tSrc, vUv + uDir * 1.385).rgb + texture2D(tSrc, vUv - uDir * 1.385).rgb) * 0.316;
         c += (texture2D(tSrc, vUv + uDir * 3.231).rgb + texture2D(tSrc, vUv - uDir * 3.231).rgb) * 0.070;
         gl_FragColor = vec4(c, 1.0); }` });
-  const U = { tScene: { value: main.texture }, tBlur: { value: qa.texture }, uAsp: { value: 1 }, uTilt: { value: 1 }, uBloom: { value: 1 }, uPor: { value: 0 }, uWarm: { value: 1 }, uSat: { value: 1.12 } };
+  const U = { tScene: { value: main.texture }, tBlur: { value: qa.texture }, uAsp: { value: 1 }, uTilt: { value: 1 }, uBloom: { value: 1 }, uPor: { value: 0 }, uWarm: { value: 1 }, uSat: { value: 1.12 },
+    tDepth: { value: CLOUD ? main.depthTexture : null }, tCloud: { value: cloudTex }, uInvVP: { value: new THREE.Matrix4() }, uCl: { value: 0 }, uCT: { value: 0 } };
   const comp = new THREE.ShaderMaterial({ vertexShader: VS, depthTest: false, depthWrite: false, uniforms: U, toneMapped: true,
-    fragmentShader: `uniform sampler2D tScene, tBlur; uniform float uAsp, uTilt, uBloom, uPor, uWarm, uSat; varying vec2 vUv;
+    fragmentShader: `uniform sampler2D tScene, tBlur, tDepth, tCloud; uniform mat4 uInvVP; uniform float uAsp, uTilt, uBloom, uPor, uWarm, uSat, uCl, uCT; varying vec2 vUv;
       float luma(vec3 c) { return dot(c, vec3(0.2126, 0.7152, 0.0722)); }
       void main() {
         vec3 c = texture2D(tScene, vUv).rgb, b = texture2D(tBlur, vUv).rgb;
+        // سایه‌ی ابر: دو لایه‌ی نقشه با سرعت‌های متفاوت، فقط جایی که چیزی رسم شده
+        if (uCl > 0.0) { float z = texture2D(tDepth, vUv).r;
+          if (z < 1.0) { vec4 w = uInvVP * vec4(vUv * 2.0 - 1.0, z * 2.0 - 1.0, 1.0); w.xyz /= w.w;
+            vec2 p = w.xz + w.y * vec2(0.45, 0.3);
+            float n = texture2D(tCloud, p / 46.0 + vec2(uCT * 0.0105, uCT * 0.0042)).r * 0.65 + texture2D(tCloud, p / 19.0 + vec2(uCT * 0.017, -uCT * 0.006)).r * 0.35;
+            float sh = smoothstep(0.47, 0.6, n) * uCl;
+            vec3 m = mix(vec3(1.0), vec3(0.6, 0.67, 0.8), sh); c *= m; b *= m; } }
         // عمق میدان مینیاتوری: بالای صفحه (دور) و کمی پایین (خیلی نزدیک) نرم می‌شود
         float far = smoothstep(uPor > 0.5 ? 0.72 : 0.66, 1.0, vUv.y), near = smoothstep(0.1, 0.0, vUv.y);
         c = mix(c, b, clamp(far * 0.9 + near * 0.45, 0.0, 1.0) * uTilt);
@@ -56,11 +74,13 @@ export function makePost(renderer, LOW) {
   }
   function pass(mat, target) { quad.material = mat; renderer.setRenderTarget(target); renderer.render(sc, cam); }
   const P = {
-    on: true, lite: false, setSize, U,
+    on: true, lite: false, clouds: 1, setSize, U,
     render(scene, camera) {
       if (!P.on) { renderer.setRenderTarget(null); renderer.render(scene, camera); return; }
       if (sz.x !== renderer.domElement.width || sz.y !== renderer.domElement.height) setSize();
       renderer.setRenderTarget(main); renderer.render(scene, camera);
+      U.uCl.value = CLOUD ? P.clouds : 0;
+      if (U.uCl.value > 0) { U.uInvVP.value.multiplyMatrices(camera.matrixWorld, camera.projectionMatrixInverse); U.uCT.value = (performance.now() / 1000) % 10000; }
       // حالت سبک (گوشی ضعیف): فقط رنگ‌پردازی، بی‌درخشش و بی‌تاری
       U.uTilt.value = U.uBloom.value = P.lite ? 0 : 1;
       if (!P.lite) {

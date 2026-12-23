@@ -68,6 +68,7 @@ function useMap(k) {
   world.userData = MAPG[k].userData; CURMAP = k;
   const T = THEMES[k]; scene.background.set(T.sky); scene.fog.color.set(T.fog); HEMI.color.set(T.hemi); HEMI.groundColor.set(T.hemiG); sun.color.set(T.sun);
   POST.U.uWarm.value = T.warm ?? 1; POST.U.uSat.value = T.sat ?? 1.12;
+  POST.clouds = Q.has('noclouds') ? 0 : k === 'kavir' ? 0.6 : k === 'barf' ? 0.85 : 1;   // سایه‌ی ابر: کویر کم‌ابر
 }
 const mapOf = seed => MAPS[(seed >>> 3) % MAPS.length];
 useMap(Q.get("map") || "bagh");
