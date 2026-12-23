@@ -22,6 +22,23 @@ export function makePost(renderer, LOW) {
     const t = new THREE.DataTexture(d, N, N); t.wrapS = t.wrapT = THREE.RepeatWrapping; t.magFilter = t.minFilter = THREE.LinearFilter; t.needsUpdate = true; return t; })();
   const mk = () => new THREE.WebGLRenderTarget(4, 4, { type: TYPE, depthBuffer: false, minFilter: THREE.LinearFilter, magFilter: THREE.LinearFilter });
   const qa = mk(), qb = mk();
+  // سایه‌ی تماس (AO): نیم‌اندازه، فقط از عمق؛ جاهای تنگ (پای قهرمان، پای دیوار و درخت، کنج‌ها) نرم تیره می‌شوند
+  const qao = CLOUD ? new THREE.WebGLRenderTarget(4, 4, { type: THREE.UnsignedByteType, depthBuffer: false, minFilter: THREE.LinearFilter, magFilter: THREE.LinearFilter }) : null;
+  const aoM = CLOUD ? new THREE.ShaderMaterial({ vertexShader: VS, depthTest: false, depthWrite: false,
+    uniforms: { tDepth: { value: main.depthTexture }, uInvP: { value: new THREE.Matrix4() }, uP: { value: new THREE.Matrix4() }, uRes: { value: new THREE.Vector2() } },
+    fragmentShader: `uniform sampler2D tDepth; uniform mat4 uInvP, uP; uniform vec2 uRes; varying vec2 vUv;
+      vec3 vpos(vec2 uv) { float z = texture2D(tDepth, uv).r; vec4 v = uInvP * vec4(uv * 2.0 - 1.0, z * 2.0 - 1.0, 1.0); return v.xyz / v.w; }
+      void main() {
+        float z0 = texture2D(tDepth, vUv).r; if (z0 >= 1.0) { gl_FragColor = vec4(1.0); return; }
+        vec3 P = vpos(vUv), N = normalize(cross(dFdx(P), dFdy(P)));
+        float R = 0.85, rp = R * uP[1][1] * 0.5 / -P.z, ao = 0.0;
+        float a0 = fract(52.9829189 * fract(dot(gl_FragCoord.xy, vec2(0.06711056, 0.00583715)))) * 6.2832;
+        for (int i = 0; i < 10; i++) { float f = (float(i) + 0.5) / 10.0, a = a0 + float(i) * 2.39996;
+          vec2 o = vec2(cos(a), sin(a)) * rp * sqrt(f) * vec2(uRes.y / uRes.x, 1.0);
+          vec3 v = vpos(vUv + o) - P; float d2 = dot(v, v);
+          ao += max(0.0, dot(v, N) - 0.03 * -P.z * 0.02) / (d2 + 0.02) * smoothstep(R * R * 2.2, R * R * 0.5, d2); }
+        ao = clamp(1.0 - ao / 10.0 * 0.95, 0.0, 1.0);
+        gl_FragColor = vec4(vec3(ao), 1.0); }` }) : null;
   const cam = new THREE.OrthographicCamera(-1, 1, 1, -1, 0, 1), quad = new THREE.Mesh(new THREE.PlaneGeometry(2, 2)), sc = new THREE.Scene(); sc.add(quad); quad.frustumCulled = false;
 
   const down = new THREE.ShaderMaterial({ vertexShader: VS, depthTest: false, depthWrite: false, uniforms: { tSrc: { value: null }, uPx: { value: new THREE.Vector2() } },
@@ -35,12 +52,14 @@ export function makePost(renderer, LOW) {
         c += (texture2D(tSrc, vUv + uDir * 3.231).rgb + texture2D(tSrc, vUv - uDir * 3.231).rgb) * 0.070;
         gl_FragColor = vec4(c, 1.0); }` });
   const U = { tScene: { value: main.texture }, tBlur: { value: qa.texture }, uAsp: { value: 1 }, uTilt: { value: 1 }, uBloom: { value: 1 }, uPor: { value: 0 }, uWarm: { value: 1 }, uSat: { value: 1.12 },
-    tDepth: { value: CLOUD ? main.depthTexture : null }, tCloud: { value: cloudTex }, uInvVP: { value: new THREE.Matrix4() }, uCl: { value: 0 }, uCT: { value: 0 } };
+    tDepth: { value: CLOUD ? main.depthTexture : null }, tAO: { value: qao ? qao.texture : null }, uAO: { value: 0 }, uAOpx: { value: new THREE.Vector2() }, tCloud: { value: cloudTex }, uInvVP: { value: new THREE.Matrix4() }, uCl: { value: 0 }, uCT: { value: 0 } };
   const comp = new THREE.ShaderMaterial({ vertexShader: VS, depthTest: false, depthWrite: false, uniforms: U, toneMapped: true,
-    fragmentShader: `uniform sampler2D tScene, tBlur, tDepth, tCloud; uniform mat4 uInvVP; uniform float uAsp, uTilt, uBloom, uPor, uWarm, uSat, uCl, uCT; varying vec2 vUv;
+    fragmentShader: `uniform sampler2D tScene, tBlur, tDepth, tCloud, tAO; uniform mat4 uInvVP; uniform vec2 uAOpx; uniform float uAsp, uTilt, uBloom, uPor, uWarm, uSat, uCl, uCT, uAO; varying vec2 vUv;
       float luma(vec3 c) { return dot(c, vec3(0.2126, 0.7152, 0.0722)); }
       void main() {
         vec3 c = texture2D(tScene, vUv).rgb, b = texture2D(tBlur, vUv).rgb;
+        if (uAO > 0.0) { float o = (texture2D(tAO, vUv + uAOpx * vec2(-1.0, -1.0)).r + texture2D(tAO, vUv + uAOpx * vec2(1.0, -1.0)).r + texture2D(tAO, vUv + uAOpx * vec2(-1.0, 1.0)).r + texture2D(tAO, vUv + uAOpx * vec2(1.0, 1.0)).r) * 0.25;
+          c *= mix(1.0, o, uAO); }
         // سایه‌ی ابر: دو لایه‌ی نقشه با سرعت‌های متفاوت، فقط جایی که چیزی رسم شده
         if (uCl > 0.0) { float z = texture2D(tDepth, vUv).r;
           if (z < 1.0) { vec4 w = uInvVP * vec4(vUv * 2.0 - 1.0, z * 2.0 - 1.0, 1.0); w.xyz /= w.w;
@@ -69,17 +88,18 @@ export function makePost(renderer, LOW) {
   const sz = new THREE.Vector2();
   function setSize() {
     renderer.getDrawingBufferSize(sz); const W = Math.max(4, sz.x | 0), H = Math.max(4, sz.y | 0);
-    main.setSize(W, H); const w4 = Math.max(4, (W / 4) | 0), h4 = Math.max(4, (H / 4) | 0); qa.setSize(w4, h4); qb.setSize(w4, h4);
+    main.setSize(W, H); if (qao) { const w2 = Math.max(4, (W / 2) | 0), h2 = Math.max(4, (H / 2) | 0); qao.setSize(w2, h2); aoM.uniforms.uRes.value.set(w2, h2); U.uAOpx.value.set(0.75 / w2, 0.75 / h2); } const w4 = Math.max(4, (W / 4) | 0), h4 = Math.max(4, (H / 4) | 0); qa.setSize(w4, h4); qb.setSize(w4, h4);
     down.uniforms.uPx.value.set(1 / W, 1 / H); U.uAsp.value = W / H; U.uPor.value = W < H ? 1 : 0;
   }
   function pass(mat, target) { quad.material = mat; renderer.setRenderTarget(target); renderer.render(sc, cam); }
   const P = {
-    on: true, lite: false, clouds: 1, setSize, U,
+    on: true, lite: false, clouds: 1, ao: 1, setSize, U,
     render(scene, camera) {
       if (!P.on) { renderer.setRenderTarget(null); renderer.render(scene, camera); return; }
       if (sz.x !== renderer.domElement.width || sz.y !== renderer.domElement.height) setSize();
       renderer.setRenderTarget(main); renderer.render(scene, camera);
-      U.uCl.value = CLOUD ? P.clouds : 0;
+      U.uCl.value = CLOUD ? P.clouds : 0; U.uAO.value = qao && !P.lite ? P.ao : 0;
+      if (U.uAO.value > 0) { aoM.uniforms.uInvP.value.copy(camera.projectionMatrixInverse); aoM.uniforms.uP.value.copy(camera.projectionMatrix); pass(aoM, qao); }
       if (U.uCl.value > 0) { U.uInvVP.value.multiplyMatrices(camera.matrixWorld, camera.projectionMatrixInverse); U.uCT.value = (performance.now() / 1000) % 10000; }
       // حالت سبک (گوشی ضعیف): فقط رنگ‌پردازی، بی‌درخشش و بی‌تاری
       U.uTilt.value = U.uBloom.value = P.lite ? 0 : 1;
