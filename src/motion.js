@@ -77,6 +77,63 @@ const KEYS = {
     [10, P(ARMS_DOWN), 'inOut']] }
 };
 
+// ضربه‌ی ویژه‌ی هر سلاح (جای SwordSlash همان مدل). hit = فریم برخورد؛ بازی کلیپ را پیش از ضربه آغاز می‌کند تا برخورد و آسیب هم‌زمان باشند
+const REST = P(ARMS_DOWN);
+const ATK = {
+  // گرز رستم: از بالای سر، با همه‌ی وزن
+  gorz: { len: 27, hit: 11, keys: [
+    [0, REST, 'lin'],
+    [8, { upperarmR: [138, 0, -26], forearmR: [70, 0, 0], upperarmL: [95, 0, 26], forearmL: [70, 0, 0], chest: [-22, 14, 0], spine: [-8, 4, 0], pelvis: [-4, 8, 0], head: [12, -10, 0], 'pelvis.loc': [0, 0.035, -0.02], thighR: [-14, 0, 0], shinR: [-18, 0, 0], thighL: [22, 0, 0], shinL: [-30, 0, 0] }, 'inOut'],
+    [11, { upperarmR: [34, 0, -8], forearmR: [4, 0, 0], upperarmL: [20, 0, 16], forearmL: [30, 0, 0], chest: [30, -14, 0], spine: [12, -4, 0], pelvis: [10, -8, 0], head: [-26, 8, 0], 'pelvis.loc': [0, -0.085, 0.03], thighL: [58, 0, 4], shinL: [-70, 0, 0], footL: [12, 0, 0], thighR: [20, 0, -4], shinR: [-62, 0, 0] }, 'in'],
+    [16, { upperarmR: [28, 0, -8], forearmR: [6, 0, 0], upperarmL: [16, 0, 16], forearmL: [30, 0, 0], chest: [26, -12, 0], spine: [10, -4, 0], pelvis: [9, -7, 0], head: [-22, 7, 0], 'pelvis.loc': [0, -0.075, 0.03], thighL: [54, 0, 4], shinL: [-66, 0, 0], footL: [12, 0, 0], thighR: [18, 0, -4], shinR: [-58, 0, 0] }, 'out'],
+    [27, REST, 'inOut']] },
+  // پتک کاوه: چرخش پهن از پهلو
+  hammer: { len: 24, hit: 10, keys: [
+    [0, REST, 'lin'],
+    [7, { upperarmR: [58, 0, -42], forearmR: [44, 0, 0], upperarmL: [30, 0, 12], forearmL: [60, 0, 0], chest: [4, 36, 0], spine: [2, 16, 0], pelvis: [4, 20, 0], head: [-4, -44, 0], 'pelvis.loc': [0, -0.045, -0.015], thighL: [26, 0, 4], shinL: [-44, 0, 0], thighR: [4, 0, -8], shinR: [-34, 0, 0] }, 'inOut'],
+    [10, { upperarmR: [66, 0, 6], forearmR: [8, 0, 0], upperarmL: [-24, 0, 36], forearmL: [34, 0, 0], chest: [10, -46, 0], spine: [4, -16, 0], pelvis: [6, -20, 0], head: [-8, 36, 0], 'pelvis.loc': [0, -0.035, 0.03], thighL: [36, 0, 0], shinL: [-40, 0, 0], thighR: [-24, 0, -4], shinR: [-14, 0, 0] }, 'in'],
+    [14, { upperarmR: [58, 0, 22], forearmR: [30, 0, 0], upperarmL: [-26, 0, 36], forearmL: [34, 0, 0], chest: [8, -56, 0], spine: [4, -18, 0], pelvis: [6, -24, 0], head: [-8, 44, 0], 'pelvis.loc': [0, -0.03, 0.03], thighL: [34, 0, 0], shinL: [-38, 0, 0], thighR: [-22, 0, -4], shinR: [-14, 0, 0] }, 'out'],
+    [24, REST, 'inOut']] },
+  // شمشیر گردآفرید: برش تند مورب با گام بلند
+  sword: { len: 16, hit: 6, keys: [
+    [0, REST, 'lin'],
+    [4, { upperarmR: [104, 0, -52], forearmR: [62, 0, 0], upperarmL: [30, 0, 34], forearmL: [40, 0, 0], chest: [-6, 36, 6], spine: [-2, 10, 0], pelvis: [0, 14, 0], head: [2, -30, 0], 'pelvis.loc': [0, -0.03, -0.02], thighR: [10, 0, 0], shinR: [-46, 0, 0], thighL: [18, 0, 0], shinL: [-30, 0, 0] }, 'inOut'],
+    [6, { upperarmR: [40, 0, 14], forearmR: [4, 0, 0], upperarmL: [-46, 0, 40], forearmL: [16, 0, 0], chest: [16, -38, -6], spine: [6, -12, 0], pelvis: [10, -16, 0], head: [-14, 30, 0], 'pelvis.loc': [0, -0.075, 0.05], thighL: [62, 0, 0], shinL: [-58, 0, 0], thighR: [-40, 0, 0], shinR: [-16, 0, 0], footR: [-20, 0, 0] }, 'in'],
+    [9, { upperarmR: [22, 0, 24], forearmR: [10, 0, 0], upperarmL: [-50, 0, 42], forearmL: [16, 0, 0], chest: [15, -44, -6], spine: [6, -14, 0], pelvis: [10, -18, 0], head: [-14, 34, 0], 'pelvis.loc': [0, -0.07, 0.05], thighL: [60, 0, 0], shinL: [-56, 0, 0], thighR: [-38, 0, 0], shinR: [-16, 0, 0], footR: [-20, 0, 0] }, 'out'],
+    [16, REST, 'inOut']] },
+  // چماق دیوچه: می‌پرد و می‌کوبد
+  club: { len: 24, hit: 11, keys: [
+    [0, REST, 'lin'],
+    [3, { 'pelvis.loc': [0, -0.07, 0], pelvis: [8, 0, 0], chest: [10, 0, 0], head: [-14, 0, 0], thighL: [44, 0, 6], thighR: [44, 0, -6], shinL: [-70, 0, 0], shinR: [-70, 0, 0], upperarmR: [-20, 0, -20], upperarmL: [-20, 0, 20] }, 'out'],
+    [8, { upperarmR: [130, 0, -28], forearmR: [66, 0, 0], upperarmL: [70, 0, 44], forearmL: [30, 0, 0], chest: [-20, 10, 0], pelvis: [-6, 0, 0], head: [10, -6, 0], 'pelvis.loc': [0, 0.15, 0], thighL: [40, 0, 10], shinL: [-70, 0, 0], thighR: [14, 0, -10], shinR: [-64, 0, 0] }, 'out'],
+    [11, { upperarmR: [32, 0, -8], forearmR: [4, 0, 0], upperarmL: [-14, 0, 40], forearmL: [20, 0, 0], chest: [30, -10, 0], spine: [8, 0, 0], pelvis: [12, 0, 0], head: [-26, 6, 0], 'pelvis.loc': [0, -0.09, 0.03], thighL: [54, 0, 8], shinL: [-76, 0, 0], thighR: [44, 0, -8], shinR: [-74, 0, 0] }, 'in'],
+    [15, { upperarmR: [26, 0, -8], forearmR: [6, 0, 0], upperarmL: [-10, 0, 36], forearmL: [20, 0, 0], chest: [24, -8, 0], spine: [6, 0, 0], pelvis: [10, 0, 0], head: [-20, 5, 0], 'pelvis.loc': [0, -0.07, 0.03], thighL: [46, 0, 8], shinL: [-66, 0, 0], thighR: [38, 0, -8], shinR: [-64, 0, 0] }, 'out'],
+    [24, REST, 'inOut']] },
+  // دیو سپید: دو مشت از بالای سر بر زمین
+  boss: { len: 40, hit: 17, keys: [
+    [0, REST, 'lin'],
+    [12, { upperarmR: [128, 0, -30], forearmR: [44, 0, 0], upperarmL: [128, 0, 30], forearmL: [44, 0, 0], chest: [-20, 0, 0], spine: [-10, 0, 0], pelvis: [-6, 0, 0], head: [-6, 0, 0], 'pelvis.loc': [0, 0.03, -0.03], thighL: [10, 0, 4], shinL: [-12, 0, 0], thighR: [10, 0, -4], shinR: [-12, 0, 0] }, 'inOut'],
+    [14, { upperarmR: [134, 0, -30], forearmR: [50, 0, 0], upperarmL: [134, 0, 30], forearmL: [50, 0, 0], chest: [-24, 0, 0], spine: [-12, 0, 0], pelvis: [-6, 0, 0], head: [-8, 0, 0], 'pelvis.loc': [0, 0.035, -0.03], thighL: [10, 0, 4], shinL: [-12, 0, 0], thighR: [10, 0, -4], shinR: [-12, 0, 0] }, 'lin'],
+    [17, { upperarmR: [46, 0, -6], forearmR: [6, 0, 0], upperarmL: [46, 0, 6], forearmL: [6, 0, 0], chest: [34, 0, 0], spine: [18, 0, 0], pelvis: [16, 0, 0], head: [-44, 0, 0], 'pelvis.loc': [0, -0.09, 0.03], thighL: [44, 0, 8], shinL: [-62, 0, 0], thighR: [44, 0, -8], shinR: [-62, 0, 0] }, 'in'],
+    [25, { upperarmR: [42, 0, -8], forearmR: [8, 0, 0], upperarmL: [42, 0, 8], forearmL: [8, 0, 0], chest: [31, 0, 0], spine: [16, 0, 0], pelvis: [14, 0, 0], head: [-40, 0, 0], 'pelvis.loc': [0, -0.08, 0.03], thighL: [40, 0, 8], shinL: [-57, 0, 0], thighR: [40, 0, -8], shinR: [-57, 0, 0] }, 'out'],
+    [40, REST, 'inOut']] },
+  // زال و جمشید: پر یا جام را پیش می‌برند و نور رها می‌شود
+  cast: { len: 22, hit: 8, keys: [
+    [0, REST, 'lin'],
+    [5, { upperarmR: [54, 0, -46], forearmR: [100, 0, 0], upperarmL: [20, 0, 40], forearmL: [30, 0, 0], chest: [-12, 26, 0], spine: [-4, 8, 0], pelvis: [-2, 10, 0], head: [4, -22, 0], 'pelvis.loc': [0, 0.01, -0.02], thighL: [16, 0, 0], shinL: [-24, 0, 0] }, 'inOut'],
+    [8, { upperarmR: [98, 0, -10], forearmR: [6, 0, 0], upperarmL: [-40, 0, 46], forearmL: [20, 0, 0], chest: [12, -26, 0], spine: [4, -8, 0], pelvis: [6, -10, 0], head: [-10, 20, 0], 'pelvis.loc': [0, -0.035, 0.03], thighL: [40, 0, 0], shinL: [-42, 0, 0], thighR: [-24, 0, 0], shinR: [-12, 0, 0] }, 'back'],
+    [13, { upperarmR: [92, 0, -12], forearmR: [10, 0, 0], upperarmL: [-34, 0, 44], forearmL: [22, 0, 0], chest: [9, -22, 0], spine: [3, -7, 0], pelvis: [5, -9, 0], head: [-8, 17, 0], 'pelvis.loc': [0, -0.03, 0.025], thighL: [36, 0, 0], shinL: [-38, 0, 0], thighR: [-20, 0, 0], shinR: [-12, 0, 0] }, 'out'],
+    [22, REST, 'inOut']] }
+};
+// فریم برخورد هر کلیپ به ثانیه‌ی کلیپ (برای آغاز زودتر)
+export const HIT_T = { melee: 10 / FPS, bow: 9 / FPS, ...Object.fromEntries(Object.entries(ATK).map(([k, d]) => [k, d.hit / FPS])) };
+
+// دیو سپید: گام سنگین و پهن، با تاب خوردن تنه
+function stompPose(p) {
+  const r = runPose(p, 0.62), a = p * 2 * Math.PI, s = Math.sin(a), b = Math.abs(s);
+  return P(r, { pelvis: [8, 10 * s, 5 * Math.cos(a)], 'pelvis.loc': [0, 0.05 * b - 0.02, 0], chest: [8, -14 * s, -5 * Math.cos(a)], head: [-14, 8 * s, 0], upperarmL: [34 * s + 8, 0, 14], upperarmR: [-34 * s + 8, 0, -14], forearmL: [28, 0, 0], forearmR: [28, 0, 0] });
+}
+
 function sampleKeys(def, f) {
   const k = def.keys; let i = 1; while (i < k.length - 1 && k[i][0] < f) i++;
   const [f0, a] = k[i - 1], [f1, b, e] = k[i], t = ease[e](Math.min(1, Math.max(0, (f - f0) / (f1 - f0 || 1))));
@@ -85,12 +142,12 @@ function sampleKeys(def, f) {
 }
 
 // ساخت کلیپ‌ها برای یک مدل (حالت آرام استخوان‌ها از خود مدل خوانده می‌شود)
-export function buildClips(gltf) {
+export function buildClips(gltf, prop) {
   const bones = {}; gltf.scene.traverse(o => { if (o.isBone) bones[o.name] = o; });
   if (!BONES.every(n => bones[n])) return gltf.animations;
   const rq = {}, rp = {}; for (const n of BONES) { rq[n] = bones[n].quaternion.clone(); rp[n] = bones[n].position.clone(); }
   // قد مدل در واحد استخوان‌ها: از کلیپ دویدن قدیمی (بالا رفتن لگن = ۰٫۰۳۵ قد) یا از فاصله‌ی سر تا پا
-  let h = 1; { const tr = gltf.animations.find(a => a.name === 'Run')?.tracks.find(t => t.name === 'pelvis.position'); if (tr) { let m = 0; for (let i = 0; i < tr.values.length; i += 3) m = Math.max(m, Math.hypot(tr.values[i] - rp.pelvis.x, tr.values[i + 1] - rp.pelvis.y, tr.values[i + 2] - rp.pelvis.z)); if (m > 1e-5) h = m / 0.035; } }
+  let h = 1; { const tr = (gltf.animations || []).find(a => a.name === 'Run')?.tracks.find(t => t.name === 'pelvis.position'); if (tr) { let m = 0; for (let i = 0; i < tr.values.length; i += 3) m = Math.max(m, Math.hypot(tr.values[i] - rp.pelvis.x, tr.values[i + 1] - rp.pelvis.y, tr.values[i + 2] - rp.pelvis.z)); if (m > 1e-5) h = m / 0.035; } }
   const q = new THREE.Quaternion(), e = new THREE.Euler(), v = new THREE.Vector3();
   const make = (name, frames, poseAt, loop) => {
     const n = frames + (loop ? 1 : 1), times = new Float32Array(n), Q = {}, PL = new Float32Array(n * 3);
@@ -106,10 +163,11 @@ export function buildClips(gltf) {
   };
   const clips = [
     make('Idle', 60, i => idlePose(i / 60), true),
-    make('Run', 16, i => runPose(i / 16), true),
+    prop === 'boss' ? make('Run', 26, i => stompPose(i / 26), true) : make('Run', 16, i => runPose(i / 16), true),
     make('Walk', 26, i => runPose(i / 26, 0.5), true),
     make('Victory', 40, i => victoryPose(i / 40), true)
   ];
-  for (const [name, def] of Object.entries(KEYS)) clips.push(make(name, def.len, i => sampleKeys(def, i), false));
+  const own = prop === 'feather' || prop === 'cup' ? { Shoot_OneHanded: ATK.cast } : ATK[prop] ? { SwordSlash: ATK[prop] } : {};
+  for (const [name, def] of Object.entries({ ...KEYS, ...own })) clips.push(make(name, def.len, i => sampleKeys(def, i), false));
   return clips;
 }

@@ -582,9 +582,9 @@ function envPlan(LOW) {
   };
   if (TH.snow) return {
     o: { rock: 'Rocks_Desert', tint: { PineTree_Leaves: '#3c7262', Bush_Leaves: '#5a8a70', PineTree_Bark: '#b89a80', Rock: '#b4bfcc' } },
-    tall: [T('PineTree_2', 0.78, 0.7, 4.8), T('PineTree_1', 0.85, 0.85, 3.8), T('PineTree_4', 0.75, 0.78, 3.5)],
+    tall: [T('PineTree_2', 0.78, 0.7, 4.8), T('PineTree_1', 0.85, 0.85, 3.8), T('PineTree_5', 0.72, 0.8, 3.5)],
     out: [T('PineTree_5', 0.85, 1.0, 4.3), T('PineTree_3', 1.1, 1.5, 3.5)],
-    big: [T('PineTree_2', 1.0, 1.05, 7), T('PineTree_4', 1.15, 1.3, 5.8), T('DeadTree_10', 0.75, 0.75, 5)], bigSkip: LOW ? 2 : 0,
+    big: [T('PineTree_2', 1.0, 1.05, 7), T('PineTree_1', 1.2, 1.35, 5.8), T('DeadTree_10', 0.75, 0.75, 5)], bigSkip: LOW ? 2 : 0,
     pom: [T('PineTree_3', 1.0, 1.1, 2.6), T('PineTree_5', 0.7, 0.75, 3.2)],
     bush: [T('Bush', 0.75, 0.75, 0.8), T('Bush', 0.8, 0.8, 0.7)],
     flow: ['Grass_Small'], grass: 'Grass_Small', grassTint: '#c4d6ca',
@@ -594,7 +594,7 @@ function envPlan(LOW) {
     o: { rock: 'Rocks_Desert', tint: { Rock: '#e6e0d6' } },
     tall: [T('PineTree_2', 0.42, 0.68, 4.7, cyp), T('PineTree_1', 0.46, 0.85, 3.8, cyp), T('PineTree_4', 0.36, 0.8, 3.6, cyp)],
     out: [T('PineTree_5', 0.5, 1.1, 4.7, cyp), T('PineTree_2', 0.4, 0.66, 4.6, cyp)],
-    big: [T('MapleTree_1', 0.95, 1.15, 5.6, green), T('NormalTree_5', 1.5, 1.7, 5), T('MapleTree_5', 0.85, 1.1, 5.6, green)], bigSkip: LOW ? 2 : 0,
+    big: [T('MapleTree_1', 0.95, 1.15, 5.6, green), T('NormalTree_5', 1.5, 1.7, 5), T('MapleTree_1', 0.8, 0.95, 5.6, green)], bigSkip: LOW ? 2 : 0,
     pom: [T('NormalTree_5', 0.85, 0.85, 2.6, { tint: { NormalTree_Leaves: '#8cc060' } })], fruit: 1, cards: 1,
     bush: [T('Bush_Flowers', 1.0, 0.95, 0.8), T('Bush_Flowers', 1.35, 1.3, 1.2), T('Bush', 0.95, 0.95, 0.7)],
     flow: ['Flower_1_Clump', 'Flower_2_Clump', 'Flower_3_Clump', 'Flower_4_Clump', 'Flower_5_Clump', 'Plant_Flowers', 'Plant_1'], grass: 'Grass_Large', grassTint: '#a4d862',

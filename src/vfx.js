@@ -63,10 +63,12 @@ export function vq(kind, x, y, z, vx, vy, vz, c, size, d, inten = 1, o = {}) {
 }
 const R = () => Math.random() - 0.5;
 // ضربه: برق گرد + جرقه‌های کشیده که می‌افتند + (ضربه‌ی سنگین) حلقه‌ی موج روی زمین
+let LOAD = 0;   // ضربه‌های هم‌زمان: هر چه شلوغ‌تر، برق هر ضربه کوچک‌تر تا قهرمان‌ها زیر نور گم نشوند
 export function impact(x, y, z, c = '#ffd890', power = 1, dir) {
-  const n = Math.round(5 + power * 5), dx = dir ? dir.x : 0, dz = dir ? dir.z : 0;
-  vq(1, x, y, z, 0, 0, 0, '#ffffff', 0.55 + power * 0.35, 0.11, 2.6);
-  vq(1, x, y, z, 0, 0, 0, c, 0.9 + power * 0.6, 0.22, 1.5, { grow: 1.5 });
+  const q = 1 / (1 + LOAD * 0.45); LOAD = Math.min(12, LOAD + 1);
+  const n = Math.max(3, Math.round((5 + power * 5) * Math.sqrt(q))), dx = dir ? dir.x : 0, dz = dir ? dir.z : 0;
+  vq(1, x, y, z, 0, 0, 0, '#ffffff', (0.4 + power * 0.22) * (0.6 + 0.4 * q), 0.09, 2.2 * q);
+  vq(1, x, y, z, 0, 0, 0, c, (0.65 + power * 0.35) * (0.6 + 0.4 * q), 0.18, 1.0 * q, { grow: 1.2 });
   for (let i = 0; i < n; i++) {
     const a = Math.random() * 6.28, s = 3 + Math.random() * 5 * (0.6 + power * 0.4);
     vq(0, x, y, z, Math.cos(a) * s + dx * 4, 1.5 + Math.random() * 4.5, Math.sin(a) * s + dz * 4, i % 3 ? c : '#fff4d8', 0.09 + Math.random() * 0.05, 0.22 + Math.random() * 0.22, 2.4, { g: 16, drag: 3, stretch: 0.055 });
@@ -111,6 +113,7 @@ export function slash(x, y, z, ang, c = '#ffe6b0', r = 1.1, flip = false, d = 0.
 }
 
 export function updateVFX(dt) {
+  LOAD = Math.max(0, LOAD - dt * 14);
   for (const s of SL) if (s.on) {
     s.t += dt; const k = s.t / s.d; const U = s.m.material.uniforms;
     U.uH.value = Math.min(1.35, k * 1.35); U.uA.value = k < 0.7 ? 1 : Math.max(0, 1 - (k - 0.7) / 0.3);

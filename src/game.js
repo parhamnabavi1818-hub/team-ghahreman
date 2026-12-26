@@ -12,7 +12,7 @@ import { initVFX, updateVFX, impact, trail, slash, soul } from './vfx.js';
 import { HEROES, HERO_KEYS, FOES, GOLD, RULES, fa } from './data.js';
 import { toon, toonify, addRim, addTeamRim, addOutline } from './style3d.js';
 import { attachProp } from './props.js';
-import { buildClips } from './motion.js';
+import { buildClips, HIT_T } from './motion.js';
 import { initLoot, makeLoot, teamRingTex } from './loot.js';
 import { P, save, MODES, NEED_CARDS, NEED_COINS, canUp, upgrade, isMax, levels, avgLv, mul, reward, ROAD, CHEST_FA, title, claimed, claimable, claim, QUESTS, daily, questTick, questReady, questClaim, questLeft } from './profile.js';
 import { POOL_R } from './layout.js';
@@ -105,7 +105,7 @@ async function loadAll(onp) {
   const list = [...new Set([...Object.values(HEROES).map(h => h.model), ...Object.values(FOES).flatMap(f => [f.model, f.fb].filter(Boolean))])];
   let done = 0;
   const envJob = loadEnv().catch(e => console.warn('env', e));
-  await Promise.all(list.map(async k => { try { ASSET[k] = await loadModel(k); if (/_chibi$/.test(k)) ASSET[k].animations = buildClips(ASSET[k]); if (LOW) await shrinkTex(ASSET[k].scene, 1024); } catch (e) { console.warn('model', k, e); } onp(++done / list.length); }));
+  await Promise.all(list.map(async k => { try { ASSET[k] = await loadModel(k); if (/_chibi$/.test(k)) { const I = [...Object.values(HEROES), ...Object.values(FOES)].find(i => i.model === k); ASSET[k].animations = buildClips(ASSET[k], I && (I.boss ? 'boss' : I.prop)); } if (LOW) await shrinkTex(ASSET[k].scene, 1024); } catch (e) { console.warn('model', k, e); } onp(++done / list.length); }));
   await envJob;
 }
 // بسته‌ی درخت، بوته، گل و سنگ با بافت واقعی؛ پس از آمدن، نقشه‌ها با آن از نو ساخته می‌شوند
@@ -281,14 +281,16 @@ const METAL_GLSL = `
 function unitMat(src, key, rimCol, gold) {
   const foe = !rimCol, m = toon(src, foe ? 1.5 : 1.12).clone();
   if (m.map) { m.emissive = new THREE.Color(gold ? '#ffc23a' : '#ffffff'); m.emissiveMap = m.map; m.emissiveIntensity = gold ? 0.9 : foe ? 0.45 : 0.36; }
+  const VC = !m.map && m.vertexColors; if (VC) m.color.set('#ffffff');
   if (gold) m.color.lerp(new THREE.Color('#ffd35a'), 0.45);
   if (rimCol) addTeamRim(m, rimCol, gold ? 1.0 : 0.45); else addRim(m);
   const FL = { value: 0 }, prev = m.onBeforeCompile, pk = m.customProgramCacheKey, MET = !!(rimCol && m.map && !Q.has('nometal'));
-  m.onBeforeCompile = (sh, r) => { prev(sh, r); sh.uniforms.uFlash = FL; sh.fragmentShader = 'uniform float uFlash;\n' + sh.fragmentShader.replace('#include <opaque_fragment>', (MET ? METAL_GLSL : '') + '{ float ol = dot(outgoingLight, vec3(0.2126, 0.7152, 0.0722)); outgoingLight *= mix(1.0, (0.62 + (ol - 0.62) * 0.4) / max(ol, 1e-3), step(0.62, ol)); }\n#include <opaque_fragment>\ngl_FragColor.rgb = mix(gl_FragColor.rgb, vec3(1.0, 0.97, 0.9), uFlash);'); };
-  m.customProgramCacheKey = () => pk() + 'f' + (MET ? 'm' : ''); m.userData.FL = FL;
+  m.onBeforeCompile = (sh, r) => { prev(sh, r); sh.uniforms.uFlash = FL; sh.fragmentShader = 'uniform float uFlash;\n' + sh.fragmentShader.replace('#include <opaque_fragment>', (MET ? METAL_GLSL : '') + (VC ? 'outgoingLight = outgoingLight * 0.92 + diffuseColor.rgb * 0.3;' : '{ float ol = dot(outgoingLight, vec3(0.2126, 0.7152, 0.0722)); outgoingLight *= mix(1.0, (0.78 + (ol - 0.78) * 0.45) / max(ol, 1e-3), step(0.78, ol)); }') + '\n#include <opaque_fragment>\ngl_FragColor.rgb = mix(gl_FragColor.rgb, vec3(1.0, 0.97, 0.9), uFlash);'); };
+  m.customProgramCacheKey = () => pk() + 'f' + (MET ? 'm' : '') + (VC ? 'v' : ''); m.userData.FL = FL;
   return m;
 }
 const VIS = 1.5;   // درشت‌نمایی یگان‌ها نسبت به منطق بازی تا قهرمان‌ها روی گوشی خوانا باشند
+const hitT = v => HIT_T[v.boss ? 'boss' : v.kd === 'ranged' ? (v.info.prop === 'bow' ? 'bow' : 'cast') : v.info.prop] || HIT_T.melee;   // زمان برخورد در کلیپ همین یگان
 const CLIP = { idle: ['Idle'], run: ['Run', 'Walk'], melee: ['SwordSlash', 'Punch'], ranged: ['Shoot_OneHanded', 'Punch'], die: ['Death'], win: ['Victory', 'Yes'], hit: ['Hit'] };
 function play(v, st, once) {
   if (!v.mixer) { v.cur = st; return; }
@@ -641,7 +643,7 @@ function handleEvents() { if (started && sim.players[MEI]) SQMAX = Math.max(SQMA
       case 'spawn': { const u = sim.units.get(e.id); if (u && !VIEW.has(u.id)) { const v = makeUnit(u); if (u.kind === 'hero' && sim.t > 0.1) { v.drop = 1; ringFx(u.x, u.z, '#ffe9a0', 2, 0.5); if (nearMe({ x: u.x, z: u.z }, 16)) burst(u.x, 0.8, u.z, '#fff0b8', 14, 3); } } break; }
       case 'gone': { const v = VIEW.get(e.id); if (v) { dropView(v); VIEW.delete(e.id); } break; }
       case 'die': { const v = VIEW.get(e.id); if (v) { VIEW.delete(e.id); if (v.bar) v.bar.g.visible = false; v.flash = 0; for (const m of v.mats) m.userData.FL.value = 0; if (v.boss && nearMe(v.root.position, 20)) { hitStop(0.22); shake(0.5, 0.5); } v.dead = 1.6; DEAD.push(v); play(v, 'die', true); if (nearMe(v.root.position, 16)) setTimeout(() => { poof(v.root.position.x, 0.4, v.root.position.z); soul(v.root.position.x, v.root.position.z, v.foe ? '#ffb27a' : '#e8dcff'); }, 650); } if (e.kind === 'foe' && FOES[e.key]?.boss && e.ko >= 0 && !sim.hunt) { feed(`${pTag(e.ko)} <span>دیو سپید را از پا درآورد!</span>`); if (e.ko === MEI) banner('دیو سپید را شکست دادی!', 'گوهرهایش را جمع کن', 2.2); } if (e.kind === 'hero' && e.owner === MEI) sfx('bad'); else if (v) sfx('pop', v.root.position.x, v.root.position.z, 0.8); break; }
-      case 'hit': case 'shot': { const v = VIEW.get(e.from); if (v) { play(v, e.type === 'shot' ? 'ranged' : 'melee', true); v.atk = 0.55; v.lunge = e.type === 'shot' ? 0.6 : 1; } const fu = sim.units.get(e.from); if (e.type === 'shot') { shotFx(e.from, e.to, e.kind, e.t); if (fu) sfx(e.kind === 'arrow' ? 'shoot' : 'magic', fu.x, fu.z, fu.owner === MEI ? 0.8 : 0.5); } else if (fu) { const mine = fu.owner === MEI, fx = fu.x, fz = fu.z; const tu = sim.units.get(e.to); if (tu && v && nearMe(v.root.position, 16)) slashFx(v, fu, tu); sfx('swing', fx, fz, mine ? 0.7 : 0.4); setTimeout(() => sfx('hit', fx, fz, mine ? 1 : 0.5), 90); } break; }
+      case 'hit': case 'shot': { const v = VIEW.get(e.from); if (v) { const kd = e.type === 'shot' ? 'ranged' : 'melee'; if (!(v.armT > 0)) { play(v, kd, true); if (v.mixer && v.cur) v.cur.time = Math.max(0, hitT(v) - 0.07); v.atk = v.boss ? 0.9 : 0.5; } v.armT = 0; v.kd = kd; v.to = e.to; v.lastA = performance.now(); v.lunge = e.type === 'shot' ? 0.6 : 1; if (v.boss && nearMe(v.root.position, 18)) { const q = v.root.position, y = v.root.rotation.y, bx = q.x + Math.sin(y) * 2.2, bz = q.z + Math.cos(y) * 2.2; ringFx(bx, bz, '#ffd9a0', 4.5, 0.4); shake(0.22, 0.2); for (let i = 0; i < 9; i++) dust(bx + Math.cos(i * 0.7) * 1.3, bz + Math.sin(i * 0.7) * 1.3); } } const fu = sim.units.get(e.from); if (e.type === 'shot') { shotFx(e.from, e.to, e.kind, e.t); if (fu) sfx(e.kind === 'arrow' ? 'shoot' : 'magic', fu.x, fu.z, fu.owner === MEI ? 0.8 : 0.5); } else if (fu) { const mine = fu.owner === MEI, fx = fu.x, fz = fu.z; const tu = sim.units.get(e.to); if (tu && v && nearMe(v.root.position, 16)) slashFx(v, fu, tu); sfx('swing', fx, fz, mine ? 0.7 : 0.4); setTimeout(() => sfx('hit', fx, fz, mine ? 1 : 0.5), 90); } break; }
       case 'slam': ringFx(e.x, e.z, e.gold ? '#ffd35a' : '#ffe9a0', 3.2, 0.45); if (Math.hypot(e.x - me.x, e.z - me.z) < 14) { sfx('slam', e.x, e.z); shake(0.18, 0.15); if (Math.hypot(e.x - me.x, e.z - me.z) < 6) hitStop(0.06); for (let i = 0; i < 5; i++) dust(e.x + Math.cos(i * 1.26) * 1.2, e.z + Math.sin(i * 1.26) * 1.2); } break;
       case 'dmg': { const v = VIEW.get(e.id); const u = sim.units.get(e.id); if (v && u && (u.owner === MEI || Math.hypot(u.x - me.x, u.z - me.z) < 10)) { floatText(u.x, v.h + 0.3, u.z, fa(e.n), (u.owner === MEI ? 'hurt' : e.own === MEI ? 'deal' : '') + (e.n >= 45 ? ' big' : '')); v.flash = 1; v.lastHit = performance.now(); { const dx = u.x - e.bx, dz = u.z - e.bz, dl = Math.hypot(dx, dz) || 1, k = v.boss ? 0.06 : Math.min(0.42, 0.14 + e.n / 160); v.kx += dx / dl * k; v.kz += dz / dl * k; } { const dx = u.x - e.bx, dz = u.z - e.bz, dl = Math.hypot(dx, dz) || 1; impact(u.x, v.h * 0.55, u.z, u.owner === MEI ? '#ff9a5a' : v.foe ? '#ffd27a' : '#ff8a6a', 0.7 + Math.min(1.5, e.n / 30), { x: dx / dl, z: dz / dl }); } v.hitT = 0.14; if (v.hero && v.atk <= 0 && !u.moving) { play(v, 'hit', true); v.atk = 0.3; } } break; }
       case 'heal': { const u = sim.units.get(e.id); if (u && u.owner === MEI) ringFx(u.x, u.z, '#9dffa8', 4, 0.6); break; }
@@ -748,7 +750,9 @@ function frame(now) {
       const kd = damp(9, dt); v.kx -= v.kx * kd; v.kz -= v.kz * kd; const cy = Math.cos(r.rotation.y), sy = Math.sin(r.rotation.y);
       v.body.position.set(v.kx * cy - v.kz * sy, v.by + oy, oz + v.kx * sy + v.kz * cy);
       if (v.spin > 0) { v.spin = Math.max(0, v.spin - dt / 0.38); v.body.rotation.y = (1 - Math.pow(v.spin, 2)) * Math.PI * 2; if (v.spin === 0) v.body.rotation.y = 0; }
-      v.atk -= dt;
+      v.atk -= dt; if (v.armT > 0) v.armT -= dt;
+      // آمادگی پیش از ضربه: کلیپ درست به اندازه‌ی زمان بالا بردن سلاح زودتر آغاز می‌شود تا برخورد با آسیب هم‌زمان باشد
+      if (v.mixer && v.kd && !(v.armT > 0) && v.atk <= 0.12 && u.cd > 0.03 && u.cd <= hitT(v) / 1.35 && performance.now() - v.lastA < 2500) { const tu = sim.units.get(v.to); if (tu && Math.hypot(tu.x - u.x, tu.z - u.z) < v.info.range * 1.25 + 0.6) { play(v, v.kd, true); v.cur.time = Math.max(0, hitT(v) - u.cd * 1.35); v.armT = u.cd + 0.15; v.atk = u.cd + (v.boss ? 0.7 : 0.35); } }
       if (v.atk <= 0) play(v, v.runS ? 'run' : 'idle');
       if (v.cur && v.runS && v.cur === v.acts.Run) v.cur.timeScale = Math.max(0.7, Math.min(1.5, v.spd / 4.4 / (v.h / 2.2)));   // گام پا هم‌اندازه‌ی سرعت واقعی
       if (!v.mixer) { v.bob += dt * (u.moving ? 14 : 4); v.body.position.y = Math.abs(Math.sin(v.bob)) * (u.moving ? 0.18 : 0.04); }
