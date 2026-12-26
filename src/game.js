@@ -27,16 +27,25 @@ const LOW = Q.has('low') || /Android|iPhone|iPad/i.test(navigator.userAgent) && 
 const canvas = $('gl');
 const renderer = new THREE.WebGLRenderer({ canvas, antialias: !LOW, powerPreference: 'high-performance', preserveDrawingBuffer: Q.has('shot') });
 const PR_MAX = Math.min(devicePixelRatio || 1, LOW ? 1.25 : 1.75); let PR = PR_MAX; renderer.setPixelRatio(PR);
-// وضوح پویا: اگر گوشی به ۶۰ فریم نرسد، وضوح پله‌پله پایین می‌آید (و وقتی جا داشت برمی‌گردد) تا حرکت روان بماند
-const PERF = { t: 0, n: 0, sum: 0, up: 0, slow: 0, lite: 0, f: 0 };
+// کیفیت پویا: وضوح آخرین چیزی است که قربانی می‌شود. ترتیب: سایه‌ی تماس ← کمی وضوح ← درخشش ← چمن و سایه‌ی یک‌درمیان ← وضوح تا کف (هرگز تارِ یک‌سوم)
+const DPR = devicePixelRatio || 1, PR_MID = Math.max(Math.min(DPR, 1.35), PR_MAX * 0.82), PR_MIN = DPR >= 1.5 ? Math.min(PR_MID, LOW ? 1.0 : 1.2) : 0.9;
+const PERF = { t: 0, n: 0, sum: 0, up: 0, lv: 0, warm: 0, lite: 0, f: 0 };
+const SLOWQ = (+Q.get('slow') || 0) / 1000;
+const setPR = p => { PR = p; renderer.setPixelRatio(PR); resize(); };
 function perfTick(dt) {
+  dt = Math.min(0.12, dt + SLOWQ);   // مکث لحظه‌ای (بارگذاری، تب پنهان) اثر کمی دارد؛ ‎?slow=40 برای آزمون‌ کندی ساختگی
   PERF.sum += dt; PERF.n++; if ((PERF.t += dt) < 1.5) return;
   const ft = PERF.sum / PERF.n; PERF.t = PERF.sum = PERF.n = 0;
-  if (ft > 1 / 50 && PR > 0.85) { PR = Math.max(0.85, PR - 0.2); PERF.up = 0; renderer.setPixelRatio(PR); resize(); }
-  else if (ft > 1 / 45 && PR <= 0.85 && !PERF.lite && ++PERF.slow >= 2) { PERF.lite = 1; POST.lite = true; world.userData.lite?.(); renderer.shadowMap.autoUpdate = false; }   // پله‌ی دوم: جزئیات ریز کم، سایه یک فریم در میان
-  else if (ft <= 1 / 45) PERF.slow = 0;
-  else if (ft < 1 / 58 && PR < PR_MAX && ++PERF.up >= 4) { PR = Math.min(PR_MAX, PR + 0.1); PERF.up = 0; renderer.setPixelRatio(PR); resize(); }
-  if (Q.has('fps')) $('timer').title = (1 / ft).toFixed(0) + 'fps pr ' + PR.toFixed(2);
+  if (PERF.warm < 2) { PERF.warm++; return; }   // چند ثانیه‌ی اول سایه‌زن‌ها ساخته می‌شوند
+  if (ft > 1 / 48) {
+    PERF.up = 0;
+    if (PERF.lv === 0) { PERF.lv = 1; POST.ao = 0; }
+    else if (PERF.lv === 1) { PERF.lv = 2; if (PR > PR_MID) setPR(PR_MID); }
+    else if (PERF.lv === 2) { PERF.lv = 3; POST.lite = true; }
+    else if (PERF.lv === 3) { PERF.lv = 4; PERF.lite = 1; world.userData.lite?.(); renderer.shadowMap.autoUpdate = false; }
+    else if (PR > PR_MIN) setPR(Math.max(PR_MIN, PR - 0.15));
+  } else if (ft < 1 / 58 && PR < PR_MAX && ++PERF.up >= 4) { PERF.up = 0; setPR(Math.min(PR_MAX, PR + 0.1)); }
+  if (Q.has('fps')) $('timer').title = (1 / ft).toFixed(0) + 'fps pr ' + PR.toFixed(2) + ' lv ' + PERF.lv;
 }
 renderer.outputColorSpace = THREE.SRGBColorSpace;
 renderer.toneMapping = THREE.NeutralToneMapping; renderer.toneMappingExposure = 1.0;
@@ -44,7 +53,7 @@ renderer.shadowMap.enabled = true; renderer.shadowMap.type = LOW ? THREE.PCFShad
 const scene = new THREE.Scene();
 scene.background = new THREE.Color('#9fd6f2'); scene.fog = new THREE.Fog('#a9dcf2', 50, 105);
 const camera = new THREE.PerspectiveCamera(42, 1, 0.5, 200);
-const HEMI = new THREE.HemisphereLight('#e4f2ff', '#5f8f3a', 1.05); scene.add(HEMI);
+const HEMI = new THREE.HemisphereLight('#e4f2ff', '#5f8f3a', 1.35); scene.add(HEMI);
 // خورشید با سایه‌ی واقعی؛ جعبه‌ی سایه همراه دوربین می‌رود تا وضوح سایه همیشه بالا بماند
 const sun = new THREE.DirectionalLight('#ffeccc', 2.6), SUN = new THREE.Vector3(-15, 30, 11), SH = 19;
 sun.castShadow = true; sun.shadow.camera.layers.enable(1); sun.shadow.mapSize.set(LOW ? 1024 : 2048, LOW ? 1024 : 2048);
@@ -68,7 +77,7 @@ function useMap(k) {
   for (const [n, g] of Object.entries(MAPG)) g.visible = n === k;
   world.userData = MAPG[k].userData; CURMAP = k;
   const T = THEMES[k]; scene.background.set(T.sky); scene.fog.color.set(T.fog); HEMI.color.set(T.hemi); HEMI.groundColor.set(T.hemiG); sun.color.set(T.sun);
-  POST.U.uWarm.value = T.warm ?? 1; POST.U.uSat.value = T.sat ?? 1.12;
+  POST.U.uWarm.value = T.warm ?? 1; POST.U.uSat.value = T.sat ?? 1.12; POST.U.uExp.value = T.exp ?? 1.05;
   POST.clouds = Q.has('noclouds') ? 0 : k === 'kavir' ? 0.6 : k === 'barf' ? 0.85 : 1;   // سایه‌ی ابر: کویر کم‌ابر
   stepsTheme(Q.has('nosteps') ? '' : k); dustTint(k === 'barf' ? '#f4f8ff' : k === 'kavir' ? '#e4c690' : '#efe2c8', k === 'barf' ? 1.25 : 1);   // رد پا روی برف و شن
 }
@@ -190,7 +199,7 @@ function useProxy(body) {
 // ---------- نمایش یگان‌ها ----------
 const VIEW = new Map();   // id → {root, mixer, acts, cur, ...}
 // سایه‌ی تماسی نرم زیر پاها (لبه‌ی محو، نه دایره‌ی تخت)
-const blobT = (() => { const c = document.createElement('canvas'); c.width = c.height = 64; const g = c.getContext('2d'), gr = g.createRadialGradient(32, 32, 0, 32, 32, 32); gr.addColorStop(0, 'rgba(255,255,255,1)'); gr.addColorStop(0.45, 'rgba(255,255,255,0.75)'); gr.addColorStop(1, 'rgba(255,255,255,0)'); g.fillStyle = gr; g.fillRect(0, 0, 64, 64); return new THREE.CanvasTexture(c); })();
+const blobT = (() => { const c = document.createElement('canvas'); c.width = c.height = 64; const g = c.getContext('2d'), gr = g.createRadialGradient(32, 32, 0, 32, 32, 32); gr.addColorStop(0, '#fff'); gr.addColorStop(0.4, '#b0b0b0'); gr.addColorStop(0.7, '#404040'); gr.addColorStop(1, '#000'); g.fillStyle = gr; g.fillRect(0, 0, 64, 64); return new THREE.CanvasTexture(c); })();   // alphaMap کانال سبز را می‌خواند، نه آلفا: باید خاکستری باشد وگرنه دایره‌ی تخت می‌شود
 const blobG = new THREE.PlaneGeometry(1.5, 1.5), blobM = new THREE.MeshBasicMaterial({ color: '#10200a', alphaMap: blobT, transparent: true, opacity: 0.5, depthWrite: false });
 const ringG = new THREE.PlaneGeometry(1.5, 1.5);
 function makeUnit(u) {
@@ -204,7 +213,7 @@ function makeUnit(u) {
   const mats = []; body.traverse(o => { if (!o.isMesh || o.userData.proxy) return; o.frustumCulled = false; o.castShadow = !PX || !!o.userData.prop; o.receiveShadow = false; o.material = unitMat(o.material, mk + '|' + rimCol + '|' + !!u.gold, rimCol, u.gold); mats.push(o.material); });
   const h = info.h * VIS * (u.gold ? GOLD.scale : 1); if (src) fitModel(body, mk, h);
   if (u.key === 'divSepid' && mk === 'yeti') divify(body, mats, h);
-  if (!LOW && (isHero || /_chibi$/.test(mk))) addOutline(body, 0.0028, isHero ? '#1a0e06' : '#1a0830');
+  if (!LOW && (isHero || /_chibi$/.test(mk))) addOutline(body, 0.0019, isHero ? '#3a2014' : '#2c1248');
   root.add(body);
   // (سایه‌ی تماسی دایره‌ای برداشته شد: روی چمن دایره‌ی تیره دیده می‌شد؛ سایه‌ی واقعی خورشید کافی است)
   if (isHero) { const ring = new THREE.Mesh(ringG, new THREE.MeshBasicMaterial({ map: teamRingTex(), color: u.gold ? '#ffd35a' : p.color, transparent: true, opacity: 0.95, depthWrite: false })); ring.rotation.x = -Math.PI / 2; ring.position.y = 0.04; ring.scale.setScalar(u.gold ? 1.4 : 1); root.add(ring); }
@@ -271,11 +280,11 @@ const METAL_GLSL = `
 `;
 function unitMat(src, key, rimCol, gold) {
   const foe = !rimCol, m = toon(src, foe ? 1.5 : 1.12).clone();
-  if (m.map) { m.emissive = new THREE.Color(gold ? '#ffc23a' : '#ffffff'); m.emissiveMap = m.map; m.emissiveIntensity = gold ? 0.9 : foe ? 0.45 : 0.3; }
+  if (m.map) { m.emissive = new THREE.Color(gold ? '#ffc23a' : '#ffffff'); m.emissiveMap = m.map; m.emissiveIntensity = gold ? 0.9 : foe ? 0.45 : 0.36; }
   if (gold) m.color.lerp(new THREE.Color('#ffd35a'), 0.45);
   if (rimCol) addTeamRim(m, rimCol, gold ? 1.0 : 0.45); else addRim(m);
   const FL = { value: 0 }, prev = m.onBeforeCompile, pk = m.customProgramCacheKey, MET = !!(rimCol && m.map && !Q.has('nometal'));
-  m.onBeforeCompile = (sh, r) => { prev(sh, r); sh.uniforms.uFlash = FL; sh.fragmentShader = 'uniform float uFlash;\n' + sh.fragmentShader.replace('#include <opaque_fragment>', (MET ? METAL_GLSL : '') + '#include <opaque_fragment>\ngl_FragColor.rgb = mix(gl_FragColor.rgb, vec3(1.0, 0.97, 0.9), uFlash);'); };
+  m.onBeforeCompile = (sh, r) => { prev(sh, r); sh.uniforms.uFlash = FL; sh.fragmentShader = 'uniform float uFlash;\n' + sh.fragmentShader.replace('#include <opaque_fragment>', (MET ? METAL_GLSL : '') + '{ float ol = dot(outgoingLight, vec3(0.2126, 0.7152, 0.0722)); outgoingLight *= mix(1.0, (0.62 + (ol - 0.62) * 0.4) / max(ol, 1e-3), step(0.62, ol)); }\n#include <opaque_fragment>\ngl_FragColor.rgb = mix(gl_FragColor.rgb, vec3(1.0, 0.97, 0.9), uFlash);'); };
   m.customProgramCacheKey = () => pk() + 'f' + (MET ? 'm' : ''); m.userData.FL = FL;
   return m;
 }
@@ -368,7 +377,7 @@ function jarUp(e) { const J = JR[e.id]; if (!J) return; J.m.visible = true; J.po
 function makeChest(ch) {
   const g = new THREE.Group(), k = chestType(ch.id), W = 1.85;
   const sp = new THREE.Sprite(new THREE.SpriteMaterial({ map: chestTex(k), transparent: true, alphaTest: 0.2 })); sp.center.set(0.5, 0.07); sp.scale.set(W, W * CH_ASPECT[k], 1);
-  const shadow = new THREE.Mesh(blobG, new THREE.MeshBasicMaterial({ color: '#10200a', alphaMap: blobT, transparent: true, opacity: 0.55, depthWrite: false })); shadow.rotation.x = -Math.PI / 2; shadow.position.y = 0.05; shadow.scale.set(1.5, 1.1, 1);
+  const shadow = new THREE.Mesh(blobG, new THREE.MeshBasicMaterial({ color: '#1c2030', alphaMap: blobT, transparent: true, opacity: 0.6, depthWrite: false })); shadow.rotation.x = -Math.PI / 2; shadow.position.y = 0.05; shadow.scale.set(1.5, 1.1, 1);
   const glow = new THREE.Mesh(new THREE.PlaneGeometry(3.4, 3.4).rotateX(-Math.PI / 2), new THREE.MeshBasicMaterial({ map: CHEST.glowT, transparent: true, depthWrite: false, opacity: 0.7 })); glow.position.y = 0.06;
   g.add(glow, shadow, sp); g.position.set(ch.x, 0, ch.z);
   scene.add(g); CH[ch.id] = { k, g, sp, W, asp: CH_ASPECT[k], glow, shadow, openT: -1, popT: -1, spT: Math.random(), ph: Math.random() * 6 };
@@ -833,7 +842,7 @@ function showModel(key, k = 1) {
   const info = HEROES[key] || HEROES.rostam, src = ASSET[info.model]; if (!src) return null;
   const root = new THREE.Group(), body = SkeletonUtils.clone(src.scene); if (info.prop) attachProp(body, info.prop); const PX = useProxy(body);
   body.traverse(o => { if (!o.isMesh || o.userData.proxy) return; o.frustumCulled = false; o.castShadow = !PX || !!o.userData.prop; o.material = unitMat(o.material, info.model + '|stage', '#ffe9a0', false); });
-  const h = info.h * VIS * 1.05 * k; fitModel(body, info.model, h); if (!LOW) addOutline(body, 0.0028, '#1a0e06');
+  const h = info.h * VIS * 1.05 * k; fitModel(body, info.model, h); if (!LOW) addOutline(body, 0.0019, '#3a2014');
   root.add(body);
   const mixer = new THREE.AnimationMixer(body), acts = {}; for (const c of src.animations || []) acts[c.name] = mixer.clipAction(c);
   const v = { root, body, mixer, acts, cur: null, h, bs: body.scale.clone(), by: body.position.y, drop: 1 }; play(v, 'idle'); return v;

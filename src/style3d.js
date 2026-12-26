@@ -3,9 +3,10 @@ import * as THREE from 'three';
 
 // گرادیان سه‌پله‌ی نور (تاریک، میانه، روشن)
 const GRAD = (() => {
-  const d = new Uint8Array([110, 190, 255]);
+  const d = new Uint8Array([138, 205, 255]);
   const t = new THREE.DataTexture(d, 3, 1, THREE.RedFormat);
-  t.minFilter = t.magFilter = THREE.NearestFilter; t.needsUpdate = true; return t;
+  t.minFilter = t.magFilter = THREE.LinearFilter;   // پله‌ها نرم به هم می‌رسند (ظاهر کار امروزی، نه لکه‌ی تخت)
+  t.needsUpdate = true; return t;
 })();
 
 const toonCache = new WeakMap();

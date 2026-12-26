@@ -10,11 +10,11 @@ import { ambient } from './ambient.js';
 const TAU = Math.PI * 2;
 // تم نقشه: همان چیدمان (مانع‌ها و جای صندوقچه‌ها یکی است)، ظاهر متفاوت
 export const THEMES = {
-  bagh: { fa: 'باغ چهارباغ', ground: ['#4c9a3c', '#8fc052', '#2b6a35'], edge: '#2a7230', out: '#4f8a35', tall: 'cypress', blade: ['#6aae3f', '#d8f58e'], tufts: 1, daisy: ['#fffaf0', '#ffe066', '#ff9ec4'], flowers: 1, fly: true, sat: 1.03,
+  bagh: { fa: 'باغ چهارباغ', ground: ['#62a848', '#8cc058', '#448c46'], edge: '#4a9040', out: '#558f44', exp: 1.04, tall: 'cypress', blade: ['#7cc447', '#d8f58e'], tufts: 1, daisy: ['#fffaf0', '#ffe066', '#ff9ec4'], flowers: 1, fly: true, sat: 1.03,
     sky: '#9fd6f2', fog: '#a9dcf2', hemi: '#e4f2ff', hemiG: '#5f8f3a', sun: '#ffeccc' },
-  kavir: { fa: 'کاروانسرای کویر', ground: ['#e9bf7c', '#f6dfa8', '#cf9d5c'], edge: '#c08f55', out: '#e2b070', tall: 'palm', blade: ['#9c8a45', '#e8d98e'], tufts: 0.3, daisy: ['#f3e6c8', '#fff3da', '#e6d2a8'], flowers: 0.22, fly: false,
-    sky: '#b9def0', fog: '#efd6a6', hemi: '#fff1dc', hemiG: '#b8875a', sun: '#ffe0aa', warm: 0.15, sat: 0.98 },
-  barf: { fa: 'دامنه‌ی دماوند', ground: ['#eef4fb', '#ffffff', '#cddcec'], edge: '#aebfd3', out: '#e3ebf5', tall: 'cypress', blade: ['#7f9f8e', '#dcefe6'], tufts: 0.22, daisy: ['#ffffff', '#d6ebff', '#a9d2ff'], flowers: 0.18, fly: false, snow: true,
+  kavir: { fa: 'کاروانسرای کویر', ground: ['#f0cd90', '#f9e4b6', '#e2b678'], edge: '#d9ab6c', out: '#e8bd80', tall: 'palm', blade: ['#9c8a45', '#e8d98e'], tufts: 0.3, daisy: ['#f3e6c8', '#fff3da', '#e6d2a8'], flowers: 0.22, fly: false,
+    sky: '#b9def0', fog: '#efd6a6', hemi: '#fff1dc', hemiG: '#b8875a', sun: '#ffe0aa', warm: 0.15, sat: 1.04, exp: 1.04 },
+  barf: { fa: 'دامنه‌ی دماوند', ground: ['#dbe8f7', '#eef5fe', '#bfd3ec'], edge: '#a9bfdb', out: '#d3e0f0', exp: 0.92, tall: 'cypress', blade: ['#7f9f8e', '#dcefe6'], tufts: 0.22, daisy: ['#ffffff', '#d6ebff', '#a9d2ff'], flowers: 0.18, fly: false, snow: true,
     sky: '#bcd8ef', fog: '#dde9f5', hemi: '#eef6ff', hemiG: '#8fa6bf', sun: '#fff2e2' },
 };
 let TH = THEMES.bagh;
@@ -68,7 +68,7 @@ function stylize(sh) {
     { vec3 nw = inverseTransformDirection(normal, viewMatrix); float side = 1.0 - abs(nw.y);
       float g = sn3(vSW * 1.7) * 0.6 + sn3(vSW * 5.3 + 3.0) * 0.4;
       diffuseColor.rgb *= mix(1.0, 0.9 + g * 0.16, 0.35 + side * 0.65);
-      diffuseColor.rgb *= mix(1.0, mix(0.6, 1.0, smoothstep(0.0, 0.75, vSW.y)), side);
+      diffuseColor.rgb *= mix(1.0, mix(0.6, 1.0, smoothstep(0.0, 0.6, vSW.y)), side * 0.7);
       float fr = 1.0 - clamp(dot(normalize(normal), normalize(vViewPosition)), 0.0, 1.0);
       totalEmissiveRadiance += diffuseColor.rgb * vec3(0.5, 0.65, 0.85) * pow(fr, 3.0) * 0.7 * side; }`);
 }
@@ -309,12 +309,16 @@ function pomTreeGeo() {
 }
 // فانوس سنگی: پایه، ستون، فانوس شیشه‌ای روشن، سرپوش گنبدی
 function lampGeo() {
-  const base = solid(rbox(0.42, 0.18, 0.42, 0.05, 2).translate(0, 0.09, 0), '#d9cba8');
-  const post = solid(new THREE.CylinderGeometry(0.08, 0.1, 1.25, 8).translate(0, 0.8, 0), '#4a3a2a');
-  const cap = solid(new THREE.ConeGeometry(0.24, 0.26, 8).translate(0, 1.82, 0), '#2fb7b0');
-  const ring = solid(new THREE.CylinderGeometry(0.2, 0.2, 0.06, 8).translate(0, 1.68, 0), '#c99a3a');
-  for (const g of [base, post, cap, ring]) for (const k of Object.keys(g.attributes)) if (!['position', 'normal', 'color'].includes(k)) g.deleteAttribute(k);
-  return mergeGeometries([base, post, cap, ring].map(g => g.index ? g.toNonIndexed() : g));
+  const L = pts => new THREE.LatheGeometry(pts.map(([r, y]) => new THREE.Vector2(r, y)), 8);
+  const base = solid(rbox(0.56, 0.2, 0.56, 0.06, 2).translate(0, 0.1, 0), '#efe2c4'), base2 = solid(rbox(0.38, 0.14, 0.38, 0.05, 2).translate(0, 0.26, 0), '#e0cfa8');
+  const post = paint(L([[0.13, 0.3], [0.1, 0.42], [0.085, 0.8], [0.1, 1.18], [0.15, 1.28]]), (x, y) => C.set(y > 0.72 && y < 0.88 ? '#e8b23e' : '#1f8f98'));
+  const tray = solid(L([[0.001, 1.26], [0.24, 1.28], [0.26, 1.34], [0.001, 1.36]]), '#e8b23e');
+  const cap = paint(L([[0.3, 1.68], [0.31, 1.73], [0.25, 1.84], [0.13, 1.98], [0.05, 2.08], [0.001, 2.1]]), (x, y) => C.set(y < 1.75 ? '#e8b23e' : '#22b3b0'));
+  const tip = solid(new THREE.SphereGeometry(0.055, 8, 6).translate(0, 2.13, 0), '#ffd15a');
+  const bars = [0, 1, 2, 3].map(k => { const a = k * TAU / 4 + 0.4 + TAU / 8; return solid(new THREE.CylinderGeometry(0.022, 0.022, 0.36, 5).translate(Math.cos(a) * 0.21, 1.51, Math.sin(a) * 0.21), '#e8b23e'); });
+  const all = [base, base2, post, tray, cap, tip, ...bars];
+  for (const g of all) for (const k of Object.keys(g.attributes)) if (!['position', 'normal', 'color'].includes(k)) g.deleteAttribute(k);
+  return mergeGeometries(all.map(g => g.index ? g.toNonIndexed() : g));
 }
 // نخل خرما: تنه‌ی حلقه‌حلقه‌ی کمی خمیده، تاج برگ‌های آویزان، خوشه‌ی خرما
 function palmGeo(v, H = 4.4) {
@@ -425,7 +429,7 @@ function leafy(sh, snow) {
       float leafH = ln(vLW * 2.6) * 0.62 + ln(vLW * 6.1 + 7.0) * 0.38;
       { float n = leafH;
         float clump = smoothstep(0.32, 0.72, n);
-        diffuseColor.rgb *= mix(0.74, 1.1, clump) * mix(0.68, 1.0, smoothstep(0.0, 2.4, vLW.y));
+        diffuseColor.rgb *= mix(0.84, 1.14, clump) * mix(0.8, 1.0, smoothstep(0.0, 2.4, vLW.y));
         ${snow ? '' : 'diffuseColor.rgb = mix(diffuseColor.rgb, diffuseColor.rgb * vec3(1.06, 1.1, 0.8), clump * 0.5);'} }`)
     .replace('#include <normal_fragment_maps>', `#include <normal_fragment_maps>
       { vec3 sx = dFdx(-vViewPosition), sy = dFdy(-vViewPosition); float hx = dFdx(leafH), hy = dFdy(leafH);
@@ -473,7 +477,9 @@ function groundMat(gt, o) {
         vec3 dt = mix(texture2D(gD, wuv).rgb, texture2D(gD, wuv2).rgb, mk) * 2.0;
         diffuseColor.rgb *= mix(vec3(1.0), dt, ${o.str.toFixed(3)})${o.under ? ' * ' + o.under.toFixed(2) : ''};
         ${o.hue ? `{ float h1 = sn3(vec3(vSW.xz * 0.11, 1.0)) * 0.65 + sn3(vec3(vSW.xz * 0.27, 2.0)) * 0.35;
-          diffuseColor.rgb *= mix(vec3(0.78, 0.9, 0.92), vec3(1.16, 1.08, 0.78), smoothstep(0.25, 0.75, h1)); }` : ''}
+          diffuseColor.rgb *= mix(vec3(0.9, 0.97, 0.98), vec3(1.07, 1.03, 0.88), smoothstep(0.25, 0.75, h1)); }` : ''}
+        ${o.blob ? `{ float b1 = sn3(vec3(vSW.xz * 0.23, 9.0)) * 0.72 + sn3(vec3(vSW.xz * 0.71, 6.0)) * 0.28;   // لکه‌های نقاشی‌وار با لبه‌ی تمیز
+          diffuseColor.rgb *= 1.0 + ${o.blob.toFixed(3)} * (smoothstep(0.52, 0.56, b1) - smoothstep(0.4, 0.36, b1)); }` : ''}
         ${o.mow ? `{ vec2 ce = vSW.xz / 2.5; vec2 fe = abs(fract(ce) - 0.5); float ck = mod(floor(ce.x) + floor(ce.y), 2.0) * 2.0 - 1.0;
           diffuseColor.rgb *= 1.0 + ${o.mow.toFixed(3)} * ck * smoothstep(0.5, 0.42, max(fe.x, fe.y)); }` : ''}`)
       .replace('#include <normal_fragment_maps>', `#include <normal_fragment_maps>
@@ -482,7 +488,7 @@ function groundMat(gt, o) {
           vec3 tn = mix(t1, t2, mk); tn.xy *= ${o.ns.toFixed(3)};
           normal = normalize((viewMatrix * vec4(normalize(vec3(tn.x, tn.z, tn.y)), 0.0)).xyz); }`);
   };
-  m.customProgramCacheKey = () => 'grd-' + o.d + o.mow + (o.under || 0);
+  m.customProgramCacheKey = () => 'grd2-' + o.d + o.mow + (o.under || 0);
   return m;
 }
 // آجرفرش جناغی واقعی با نقشه‌ی نرمال (فقط رویه‌های افقی)
@@ -494,17 +500,17 @@ function paveMat(gt, sc, o = {}) {
     sh.fragmentShader = 'uniform sampler2D gD, gN;\n' + sh.fragmentShader
       .replace('#include <map_fragment>', `#include <map_fragment>
         vec2 wuv = vSW.xz * ${sc.toFixed(4)};
-        vec3 bc = texture2D(gD, wuv).rgb; float sk = 0.0;
+        vec3 b0 = texture2D(gD, wuv).rgb, bc = mix(vec3(0.60, 0.40, 0.245), b0 * 1.7, 0.42); float sk = 0.0;
         diffuseColor.rgb *= bc * vec3(${(o.tint || [1, 1, 1]).map(v => v.toFixed(3)).join(',')}) * (0.92 + 0.16 * sn3(vec3(vSW.xz * 0.35, 2.0)));
-        ${o.snow ? `{ float lum = dot(bc, vec3(0.3, 0.59, 0.11)), mort = 1.0 - smoothstep(0.03, 0.08, lum);
+        ${o.snow ? `{ float lum = dot(b0, vec3(0.3, 0.59, 0.11)), mort = 1.0 - smoothstep(0.03, 0.08, lum);
           float pn = sn3(vec3(vSW.xz * 0.9, 5.0)) * 0.6 + sn3(vec3(vSW.xz * 3.1, 1.0)) * 0.4;
           sk = clamp(mort * 0.85 + smoothstep(0.6, 0.8, pn), 0.0, 1.0);
           diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.9, 0.94, 1.0), sk); }` : ''}`)
       .replace('#include <normal_fragment_maps>', `#include <normal_fragment_maps>
-        { vec3 tn = texture2D(gN, wuv).xyz * 2.0 - 1.0; tn.xy *= 1.4 * (1.0 - sk * 0.8);
+        { vec3 tn = texture2D(gN, wuv).xyz * 2.0 - 1.0; tn.xy *= 0.8 * (1.0 - sk * 0.8);
           normal = normalize((viewMatrix * vec4(normalize(vec3(tn.x, tn.z, tn.y)), 0.0)).xyz); }`);
   };
-  m.customProgramCacheKey = () => 'pave' + (o.snow ? 's' : '') + (o.tint || '');
+  m.customProgramCacheKey = () => 'pave2' + (o.snow ? 's' : '') + (o.tint || '');
   return m;
 }
 const ENVL_FN = `varying vec3 vEW; varying vec3 vEB;
@@ -522,6 +528,8 @@ function envShade(sh, o) {
 #endif
       vEW = (modelMatrix * ew).xyz; vEB = (modelMatrix * eb).xyz; }`);
   const leaf = o.leaf, snow = o.snow;
+  // علف و گل کوتاه: نور یکدست مثل زمین (بی‌سیاهی پشت تیغه)
+  if (o.flat) sh.fragmentShader = sh.fragmentShader.replace('#include <normal_fragment_maps>', '#include <normal_fragment_maps>\n      normal = normalize((viewMatrix * vec4(0.0, 1.0, 0.0, 0.0)).xyz);');
   sh.fragmentShader = ENVL_FN + sh.fragmentShader
     .replace('#include <color_fragment>', `#include <color_fragment>
       { float n = en(vEW * 1.3) * 0.6 + en(vEW * 3.7 + 5.0) * 0.4;
@@ -548,7 +556,7 @@ function envMat(part, o, focus) {
   if (ENVM[key]) return ENVM[key];
   const m = new THREE.MeshLambertMaterial({ map: ENV.tex[tex] || null, color: tint, alphaTest: leaf && mn !== 'Grass' ? 0.45 : 0, side: leaf ? THREE.DoubleSide : THREE.FrontSide });
   if ((leaf && o.a2c) || (occ && OCC_SMOOTH)) m.alphaToCoverage = true;
-  m.onBeforeCompile = sh => { if (occ) occlude(sh, focus); if (!leaf) stylize(sh); envShade(sh, { leaf, snow, h }); };
+  m.onBeforeCompile = sh => { if (occ) occlude(sh, focus); if (!leaf) stylize(sh); envShade(sh, { leaf, snow, h, flat: /Flowers|Grass/.test(mn) }); };
   m.customProgramCacheKey = () => 'env' + key;
   return (ENVM[key] = m);
 }
@@ -570,7 +578,7 @@ function envPlan(LOW) {
     pom: [T('PalmTree_5', 1.0, 1.0, 2), T('DeadTree_5', 0.9, 0.9, 2.6)],
     bush: [T('Bush', 0.75, 0.7, 0.8, { tint: { Bush_Leaves: '#b9b06a' } }), T('Plant_2', 1.0, 1.0, 0.6, { tint: { Flowers: '#d8c88a' } })],
     flow: ['Plant_2', 'Flower_4_Clump', 'Grass_Small'], grass: 'Grass_Small', grassTint: '#c8b878',
-    small: [T('Bush', 0.5, 0.45, 0.5, { tint: { Bush_Leaves: '#a8a060' } }), T('DeadTree_9', 0.22, 0.2, 0.6), T('Plant_2', 0.8, 0.7, 0.4, { tint: { Flowers: '#c8b878' } })],
+    small: [T('DeadTree_9', 0.22, 0.2, 0.6), T('Plant_2', 0.8, 0.7, 0.4, { tint: { Flowers: '#c8b878' } })],
   };
   if (TH.snow) return {
     o: { rock: 'Rocks_Desert', tint: { PineTree_Leaves: '#3c7262', Bush_Leaves: '#5a8a70', PineTree_Bark: '#b89a80', Rock: '#b4bfcc' } },
@@ -580,7 +588,7 @@ function envPlan(LOW) {
     pom: [T('PineTree_3', 1.0, 1.1, 2.6), T('PineTree_5', 0.7, 0.75, 3.2)],
     bush: [T('Bush', 0.75, 0.75, 0.8), T('Bush', 0.8, 0.8, 0.7)],
     flow: ['Grass_Small'], grass: 'Grass_Small', grassTint: '#c4d6ca',
-    small: [T('Bush', 0.5, 0.5, 0.5), T('PineTree_5', 0.22, 0.2, 0.9)],
+    small: [T('PineTree_5', 0.26, 0.24, 0.9), T('PineTree_3', 0.3, 0.28, 0.9)],
   };
   return {
     o: { rock: 'Rocks_Desert', tint: { Rock: '#e6e0d6' } },
@@ -589,7 +597,7 @@ function envPlan(LOW) {
     big: [T('MapleTree_1', 0.95, 1.15, 5.6, green), T('NormalTree_5', 1.5, 1.7, 5), T('MapleTree_5', 0.85, 1.1, 5.6, green)], bigSkip: LOW ? 2 : 0,
     pom: [T('NormalTree_5', 0.85, 0.85, 2.6, { tint: { NormalTree_Leaves: '#8cc060' } })], fruit: 1, cards: 1,
     bush: [T('Bush_Flowers', 1.0, 0.95, 0.8), T('Bush_Flowers', 1.35, 1.3, 1.2), T('Bush', 0.95, 0.95, 0.7)],
-    flow: ['Flower_1_Clump', 'Flower_2_Clump', 'Flower_3_Clump', 'Flower_4_Clump', 'Flower_5_Clump', 'Plant_Flowers', 'Plant_1'], grass: 'Grass_Large', grassTint: '#78b844',
+    flow: ['Flower_1_Clump', 'Flower_2_Clump', 'Flower_3_Clump', 'Flower_4_Clump', 'Flower_5_Clump', 'Plant_Flowers', 'Plant_1'], grass: 'Grass_Large', grassTint: '#a4d862',
     small: [T('Bush_Flowers', 0.6, 0.6, 0.5), T('Plant_1', 0.7, 0.7, 0.5), T('Bush', 0.5, 0.5, 0.5)],
   };
 }
@@ -625,7 +633,7 @@ varying vec3 vGC; varying float vGY; varying float vGust; varying vec2 vGW;
     sh.fragmentShader = 'varying vec3 vGC; varying float vGY; varying float vGust; varying vec2 vGW;\n' + sh.fragmentShader
       .replace('#include <normal_fragment_maps>', '#include <normal_fragment_maps>\n      normal = normalize(vNormal);')
       .replace('#include <color_fragment>', `#include <color_fragment>
-      diffuseColor.rgb *= vGC * mix(0.42, 1.34, vGY) * (1.0 + vGust * vGY * 0.2);
+      diffuseColor.rgb *= vGC * mix(${o.lo || '0.42, 1.34'}, vGY) * (1.0 + vGust * vGY * 0.2);
       diffuseColor.rgb = mix(diffuseColor.rgb, diffuseColor.rgb * vec3(1.1, 1.07, 0.7), vGY * vGY * 0.55);` + (o.tip ? `
       diffuseColor.rgb = mix(diffuseColor.rgb, vec3(${o.tip}), vGY * vGY * 0.6);` : ''));
   };
@@ -684,14 +692,14 @@ export function buildGarden(world, LOW, theme = 'bagh') {
   paint(ground, (x, y, z) => gcol(x, z));
   const GT = ENV && ENV.gtex && ENV.gtex.grass_d ? ENV.gtex : null, BLADES = !!GT && !KV && !TH.snow && !LOW && !DBG.has('nograss');
   let gmat;
-  if (GT) gmat = groundMat(GT, KV ? { d: 'sand', sc: 1 / 7, str: 0.75, ns: 1.3 } : TH.snow ? { d: 'snow', sc: 1 / 3.2, str: 0.7, ns: 0.9 } : { d: 'grass', sc: 1 / 5, str: 1.0, ns: 1.4, mow: 0.05, hue: 1, under: BLADES ? 0.84 : 0 });
+  if (GT) gmat = groundMat(GT, KV ? { d: 'sand', sc: 1 / 7, str: 0.32, ns: 0.55, blob: 0.07 } : TH.snow ? { d: 'snow', sc: 1 / 3.2, str: 0.35, ns: 0.45, blob: 0.05 } : { d: 'grass', sc: 1 / 5, str: 0.26, ns: 0.3, mow: 0, hue: 1, blob: 0.11 });
   else { gmat = lam({ vertexColors: true, map: KV ? sandDetail() : TH.snow ? snowDetail() : grassDetail() }); gmat.map.repeat.set(S / 5, S / 5); }
   const gm = new THREE.Mesh(ground, gmat); gm.receiveShadow = true; world.add(gm);
   // چمن زنده در باغ؛ در کویر بوته‌های خشک پراکنده، در دماوند ساقه‌های خشکی که از برف بیرون زده‌اند (گوشی ضعیف: بی‌چمن)
   const TUFT = !!GT && (KV || TH.snow) && !LOW && !DBG.has('nograss'), TC1 = new THREE.Color(), TC2 = new THREE.Color();
-  const GR = BLADES ? grassField(world, L, Rr, gcol, tick, 26)
-    : TUFT && KV ? grassField(world, L, Rr, (x, z) => TC1.set('#a8904c').lerp(TC2.set('#6f6a38'), fbm(x * 0.6, 2, z * 0.6)), tick, 22, { key: 'kv', hs: 1.5, ws: 0.7, lean: 1.6, tip: '0.86, 0.76, 0.5', keep: (cl, q, x, z) => { const t = fbm(x * 0.9 + 11, 2, z * 0.9 - 4); return t > 0.62 && q < (t - 0.62) * 9; } })
-    : TUFT ? grassField(world, L, Rr, (x, z) => TC1.set('#8a7a52').lerp(TC2.set('#5d6a48'), fbm(x * 0.6, 2, z * 0.6)), tick, 16, { key: 'sn', hs: 1.25, ws: 0.6, lean: 1.3, tip: '0.78, 0.72, 0.56', keep: (cl, q, x, z) => { const t = fbm(x * 0.8 - 7, 2, z * 0.8 + 3); return t > 0.64 && q < (t - 0.64) * 7; } }) : [];
+  const GR = BLADES ? grassField(world, L, Rr, gcol, tick, 24, { lo: '0.88, 1.38', hs: 0.72, ws: 1.25, keep: (cl, q, x, z) => { const t = fbm(x * 0.32 + 21, 4, z * 0.32 - 9); return q < Math.max(0.05, (t - 0.47) * 7); } })
+    : TUFT && KV ? grassField(world, L, Rr, (x, z) => TC1.set('#dcc27c').lerp(TC2.set('#b9ab62'), fbm(x * 0.6, 2, z * 0.6)), tick, 22, { lo: '0.72, 1.3', key: 'kv', hs: 1.5, ws: 0.7, lean: 1.6, tip: '0.86, 0.76, 0.5', keep: (cl, q, x, z) => { const t = fbm(x * 0.9 + 11, 2, z * 0.9 - 4); return t > 0.62 && q < (t - 0.62) * 9; } })
+    : TUFT ? grassField(world, L, Rr, (x, z) => TC1.set('#c2b48c').lerp(TC2.set('#9fb09a'), fbm(x * 0.6, 2, z * 0.6)), tick, 16, { lo: '0.8, 1.3', key: 'sn', hs: 1.25, ws: 0.6, lean: 1.3, tip: '0.78, 0.72, 0.56', keep: (cl, q, x, z) => { const t = fbm(x * 0.8 - 7, 2, z * 0.8 + 3); return t > 0.64 && q < (t - 0.64) * 7; } }) : [];
 
   // آجرفرش: صلیب چهارباغ، حلقه‌ی میانی و میدان گرد حوض؛ بافت هم‌راستای جهان تا درزها یکی باشند
   const pave = GT ? paveMat(GT, 1 / 2.4, KV ? { tint: [1.1, 1.0, 0.86] } : TH.snow ? { snow: 1, tint: [0.95, 0.95, 1.0] } : {}) : lam({ map: pavingTex() }), worldUV = (g, k = 0.25) => { const p = g.attributes.position, uv = new Float32Array(p.count * 2); for (let i = 0; i < p.count; i++) { uv[i * 2] = p.getX(i) * k; uv[i * 2 + 1] = p.getZ(i) * k; } g.setAttribute('uv', new THREE.BufferAttribute(uv, 2)); return g; };
@@ -776,7 +784,7 @@ export function buildGarden(world, LOW, theme = 'bagh') {
   // باغچه‌های لاله: پرچین لبه‌گرد، خاک و گل‌ها
   if (L.beds.length) {
     const hedgeG = mergeGeometries([rbox(4.2, 0.55, 0.42, 0.18).translate(0, 0, 0.95), rbox(4.2, 0.55, 0.42, 0.18).translate(0, 0, -0.95), rbox(0.42, 0.55, 1.5, 0.18).translate(1.9, 0, 0), rbox(0.42, 0.55, 1.5, 0.18).translate(-1.9, 0, 0)].map(g => g.toNonIndexed()));
-    paint(hedgeG, (x, y, z, nx, ny) => KV ? C.set('#b98552').lerp(C2.set('#e8c08a'), Math.max(0, ny) * 0.7 + fbm(x * 3, y * 3, z * 3) * 0.3) : C.set('#2f7030').lerp(C2.set('#62a843'), Math.max(0, ny) * 0.7 + fbm(x * 3, y * 3, z * 3) * 0.3));
+    paint(hedgeG, (x, y, z, nx, ny) => KV ? C.set('#b98552').lerp(C2.set('#e8c08a'), Math.max(0, ny) * 0.7 + fbm(x * 3, y * 3, z * 3) * 0.3) : C.set('#4c9a3a').lerp(C2.set('#86c94e'), Math.max(0, ny) * 0.7 + fbm(x * 3, y * 3, z * 3) * 0.3));
     world.add(inst(hedgeG, folM, L.beds, b => [b.x, 0.27, b.z, 1, b.a]));
     world.add(inst(solid(rbox(3.5, 0.3, 1.55, 0.1, 2), '#6e4526'), lam({ vertexColors: true }), L.beds, b => [b.x, 0.12, b.z, 1, b.a], false));
     const fl = [], cols = KV ? ['#e8436a', '#ff7fa8', '#d81e4a', '#ffb3c8', '#f25c8a'] : ['#e8343a', '#ffcf3a', '#fff3e6', '#e8343a', '#ff7fae', '#b04ad8'];

@@ -41,7 +41,7 @@ function coinParts() {
   const f2 = new THREE.CircleGeometry(0.3, 36).rotateX(Math.PI / 2).rotateY(Math.PI).translate(0, -0.0515, 0);
   const geo = mergeGeometries([rim.toNonIndexed(), f1.toNonIndexed(), f2.toNonIndexed()], true).rotateX(Math.PI / 2);
   const gold = new THREE.MeshStandardMaterial({ color: '#ffc43a', metalness: 1, roughness: 0.26, envMap: ENV, envMapIntensity: 1.5, emissive: '#7a4200', emissiveIntensity: 0.35 });
-  const face = new THREE.MeshStandardMaterial({ map: emblem(), color: '#ffffff', metalness: 0.85, roughness: 0.32, envMap: ENV, envMapIntensity: 1.3, emissive: '#5a3000', emissiveIntensity: 0.25 });
+  const em = emblem(), face = new THREE.MeshStandardMaterial({ map: em, color: '#ffffff', metalness: 0.35, roughness: 0.3, envMap: ENV, envMapIntensity: 1.1, emissive: '#ffffff', emissiveMap: em, emissiveIntensity: 0.38 });
   return (COIN = { geo, mats: [gold, face, face] });
 }
 

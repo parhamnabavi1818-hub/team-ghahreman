@@ -9,7 +9,7 @@ export function makePost(renderer, LOW) {
   const hdr = renderer.capabilities.isWebGL2 && (ext.has('EXT_color_buffer_float') || ext.has('EXT_color_buffer_half_float'));
   const TYPE = hdr ? THREE.HalfFloatType : THREE.UnsignedByteType;
   const maxS = renderer.capabilities.maxSamples || 0;
-  const main = new THREE.WebGLRenderTarget(4, 4, { type: TYPE, samples: LOW ? 0 : Math.min(4, maxS), depthBuffer: true });
+  const main = new THREE.WebGLRenderTarget(4, 4, { type: TYPE, samples: LOW ? 0 : Math.min(/Android|iPhone|iPad/i.test(navigator.userAgent) ? 2 : 4, maxS), depthBuffer: true });
   // سایه‌ی ابرهای گذرا: از عمق صحنه جای هر پیکسل در جهان پیدا می‌شود و نقشه‌ی ابر روی زمین و همه‌چیز می‌لغزد
   const CLOUD = !LOW && renderer.capabilities.isWebGL2;
   if (CLOUD) { main.depthTexture = new THREE.DepthTexture(4, 4); main.depthTexture.type = THREE.UnsignedIntType; }
@@ -51,13 +51,17 @@ export function makePost(renderer, LOW) {
         c += (texture2D(tSrc, vUv + uDir * 1.385).rgb + texture2D(tSrc, vUv - uDir * 1.385).rgb) * 0.316;
         c += (texture2D(tSrc, vUv + uDir * 3.231).rgb + texture2D(tSrc, vUv - uDir * 3.231).rgb) * 0.070;
         gl_FragColor = vec4(c, 1.0); }` });
-  const U = { tScene: { value: main.texture }, tBlur: { value: qa.texture }, uAsp: { value: 1 }, uTilt: { value: 1 }, uBloom: { value: 1 }, uPor: { value: 0 }, uWarm: { value: 1 }, uSat: { value: 1.12 },
+  const U = { tScene: { value: main.texture }, tBlur: { value: qa.texture }, uAsp: { value: 1 }, uTilt: { value: 1 }, uBloom: { value: 1 }, uPor: { value: 0 }, uWarm: { value: 1 }, uSat: { value: 1.12 }, uTexel: { value: new THREE.Vector2() }, uSharp: { value: 0.3 }, uExp: { value: 1.12 },
     tDepth: { value: CLOUD ? main.depthTexture : null }, tAO: { value: qao ? qao.texture : null }, uAO: { value: 0 }, uAOpx: { value: new THREE.Vector2() }, tCloud: { value: cloudTex }, uInvVP: { value: new THREE.Matrix4() }, uCl: { value: 0 }, uCT: { value: 0 } };
   const comp = new THREE.ShaderMaterial({ vertexShader: VS, depthTest: false, depthWrite: false, uniforms: U, toneMapped: true,
-    fragmentShader: `uniform sampler2D tScene, tBlur, tDepth, tCloud, tAO; uniform mat4 uInvVP; uniform vec2 uAOpx; uniform float uAsp, uTilt, uBloom, uPor, uWarm, uSat, uCl, uCT, uAO; varying vec2 vUv;
+    fragmentShader: `uniform sampler2D tScene, tBlur, tDepth, tCloud, tAO; uniform mat4 uInvVP; uniform vec2 uAOpx, uTexel; uniform float uSharp, uExp, uAsp, uTilt, uBloom, uPor, uWarm, uSat, uCl, uCT, uAO; varying vec2 vUv;
       float luma(vec3 c) { return dot(c, vec3(0.2126, 0.7152, 0.0722)); }
       void main() {
         vec3 c = texture2D(tScene, vUv).rgb, b = texture2D(tBlur, vUv).rgb;
+        // تیزکردن: لبه‌ها حتی وقتی وضوح پایین‌تر است تمیز می‌مانند (مهارشده تا هاله ندهد)
+        if (uSharp > 0.0) { vec3 n1 = texture2D(tScene, vUv + vec2(uTexel.x, 0.0)).rgb, n2 = texture2D(tScene, vUv - vec2(uTexel.x, 0.0)).rgb, n3 = texture2D(tScene, vUv + vec2(0.0, uTexel.y)).rgb, n4 = texture2D(tScene, vUv - vec2(0.0, uTexel.y)).rgb;
+          vec3 lo = min(c, min(min(n1, n2), min(n3, n4))), hi = max(c, max(max(n1, n2), max(n3, n4)));
+          c = clamp(c + (c - (n1 + n2 + n3 + n4) * 0.25) * uSharp, lo, hi); }
         if (uAO > 0.0) { float o = (texture2D(tAO, vUv + uAOpx * vec2(-1.0, -1.0)).r + texture2D(tAO, vUv + uAOpx * vec2(1.0, -1.0)).r + texture2D(tAO, vUv + uAOpx * vec2(-1.0, 1.0)).r + texture2D(tAO, vUv + uAOpx * vec2(1.0, 1.0)).r) * 0.25;
           c *= mix(1.0, o, uAO); }
         // سایه‌ی ابر: دو لایه‌ی نقشه با سرعت‌های متفاوت، فقط جایی که چیزی رسم شده
@@ -66,22 +70,22 @@ export function makePost(renderer, LOW) {
             vec2 p = w.xz + w.y * vec2(0.45, 0.3);
             float n = texture2D(tCloud, p / 46.0 + vec2(uCT * 0.0105, uCT * 0.0042)).r * 0.65 + texture2D(tCloud, p / 19.0 + vec2(uCT * 0.017, -uCT * 0.006)).r * 0.35;
             float sh = smoothstep(0.47, 0.6, n) * uCl;
-            vec3 m = mix(vec3(1.0), vec3(0.6, 0.67, 0.8), sh); c *= m; b *= m; } }
+            vec3 m = mix(vec3(1.0), vec3(0.78, 0.83, 0.93), sh); c *= m; b *= m; } }
         // عمق میدان مینیاتوری: بالای صفحه (دور) و کمی پایین (خیلی نزدیک) نرم می‌شود
-        float far = smoothstep(uPor > 0.5 ? 0.72 : 0.66, 1.0, vUv.y), near = smoothstep(0.1, 0.0, vUv.y);
-        c = mix(c, b, clamp(far * 0.9 + near * 0.45, 0.0, 1.0) * uTilt);
+        float far = smoothstep(0.84, 1.04, vUv.y);
+        c = mix(c, b, far * 0.6 * uTilt);
         // درخشش: فقط بخش‌های خیلی روشن (طلا، جرقه، آب، نور فانوس)
         float bl = luma(b); c += b * (smoothstep(1.35, 3.2, bl) * 0.55 * uBloom);
         // رنگ‌پردازی خطی: کمی سیرتر، سایه‌ها رو به آبی و روشن‌ها رو به گرم
         float l = luma(c); c = mix(vec3(l), c, uSat);
-        c *= mix(vec3(1.0), mix(vec3(0.94, 0.98, 1.08), vec3(1.04, 1.0, 0.94), smoothstep(0.05, 0.9, l)), uWarm);
+        c *= mix(vec3(1.0), mix(vec3(0.94, 0.98, 1.08), vec3(1.03, 1.0, 0.96), smoothstep(0.05, 0.9, l)), uWarm) * uExp;
         gl_FragColor = vec4(max(c, 0.0), 1.0);
         #include <tonemapping_fragment>
         #include <colorspace_fragment>
         // کنتراست نرم S و تیرگی گوشه‌ها (در فضای نمایش)
-        vec3 o = clamp(gl_FragColor.rgb, 0.0, 1.0); o = mix(o, o * o * (3.0 - 2.0 * o), 0.22);
+        vec3 o = clamp(gl_FragColor.rgb, 0.0, 1.0); o = mix(o, o * o * (3.0 - 2.0 * o), 0.14);
         vec2 q = (vUv - 0.5) * vec2(uAsp > 1.0 ? 1.0 : uAsp, uAsp > 1.0 ? 1.0 / uAsp : 1.0) * 2.0;
-        o *= mix(1.0, 0.74, smoothstep(0.55, 1.45, length(q)));
+        o *= mix(1.0, 0.9, smoothstep(0.7, 1.5, length(q)));
         gl_FragColor = vec4(o, 1.0);
       }` });
 
@@ -89,7 +93,7 @@ export function makePost(renderer, LOW) {
   function setSize() {
     renderer.getDrawingBufferSize(sz); const W = Math.max(4, sz.x | 0), H = Math.max(4, sz.y | 0);
     main.setSize(W, H); if (qao) { const w2 = Math.max(4, (W / 2) | 0), h2 = Math.max(4, (H / 2) | 0); qao.setSize(w2, h2); aoM.uniforms.uRes.value.set(w2, h2); U.uAOpx.value.set(0.75 / w2, 0.75 / h2); } const w4 = Math.max(4, (W / 4) | 0), h4 = Math.max(4, (H / 4) | 0); qa.setSize(w4, h4); qb.setSize(w4, h4);
-    down.uniforms.uPx.value.set(1 / W, 1 / H); U.uAsp.value = W / H; U.uPor.value = W < H ? 1 : 0;
+    down.uniforms.uPx.value.set(1 / W, 1 / H); U.uTexel.value.set(1 / W, 1 / H); U.uAsp.value = W / H; U.uPor.value = W < H ? 1 : 0;
   }
   function pass(mat, target) { quad.material = mat; renderer.setRenderTarget(target); renderer.render(sc, cam); }
   const P = {
