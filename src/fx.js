@@ -37,7 +37,9 @@ const R = () => Math.random() - 0.5;
 // جرقه‌ی ضربه: چند ستاره‌ی کوچک پراکنده
 export function hitSpark(x, y, z, c = '#fff2b0') { for (let i = 0; i < 6; i++) spawn(x, y, z, R() * 5, Math.random() * 3, R() * 5, c, 0.22 + Math.random() * 0.12, 0.28, 1, 6, -0.2, 4); spawn(x, y, z, 0, 0, 0, '#ffffff', 0.9, 0.12, 0, 0, 3); }
 // گرد و خاک پشت پا
-export function dust(x, z) { spawn(x + R() * 0.3, 0.12, z + R() * 0.3, R() * 0.6, 0.5 + Math.random() * 0.4, R() * 0.6, '#efe2c8', 0.32, 0.55, 0, 0, 1.1, 2); }
+let DC = '#efe2c8', DS = 1;
+export function dustTint(c, s = 1) { DC = c; DS = s; }   // رنگ گرد پا هم‌رنگ زمین نقشه
+export function dust(x, z) { spawn(x + R() * 0.3, 0.12, z + R() * 0.3, R() * 0.6, 0.5 + Math.random() * 0.4, R() * 0.6, DC, 0.32 * DS, 0.55, 0, 0, 1.1, 2); }
 // دود مرگ
 export function poof(x, y, z) { for (let i = 0; i < 12; i++) { const a = i / 12 * 6.28; spawn(x, y + Math.random() * 0.6, z, Math.cos(a) * 2.2, 0.8 + Math.random(), Math.sin(a) * 2.2, i % 3 ? '#f2ecf8' : '#cfc3dc', 0.6, 0.6, 0, -1, 1.2, 4); } }
 // برق ستاره‌ها (صندوقچه، زرین شدن، گوهر)

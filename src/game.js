@@ -6,7 +6,8 @@ import { mergeGeometries as mergeGeo } from 'three/addons/utils/BufferGeometryUt
 import { Match } from './sim.js';
 import { api, register, hasId, ID, NetMatch, BASE as MPBASE } from './net.js';
 import { buildGarden, rbox, paint, solid, THEMES, setEnv, ENV_TEX, GROUND_TEX } from './garden.js';
-import { initFX, updateFX, hitSpark, dust, poof, burst, coinFountain, pillar } from './fx.js';
+import { initFX, updateFX, hitSpark, dust, dustTint, poof, burst, coinFountain, pillar } from './fx.js';
+import { initSteps, stepsTheme, stepsOn, footstep, updateSteps } from './steps.js';
 import { initVFX, updateVFX, impact, trail, slash, soul } from './vfx.js';
 import { HEROES, HERO_KEYS, FOES, GOLD, RULES, fa } from './data.js';
 import { toon, toonify, addRim, addTeamRim, addOutline } from './style3d.js';
@@ -58,7 +59,7 @@ addEventListener('resize', resize); resize();
 const toonMat = (c, extra = {}) => { const m = new THREE.MeshToonMaterial(Object.assign({ color: c }, extra)); return m; };
 
 const world = new THREE.Group(); scene.add(world);
-const ENVT = initLoot(renderer); initFX(scene); initVFX(scene, LOW);
+const ENVT = initLoot(renderer); initFX(scene); initVFX(scene, LOW); initSteps(scene, LOW);
 // نقشه‌ها: هر کدام یک بار ساخته و نگه داشته می‌شود؛ جابه‌جایی فقط نمایان/پنهان کردن است
 const MAPS = Object.keys(THEMES), MAPG = {}; let CURMAP = null;
 function useMap(k) {
@@ -69,6 +70,7 @@ function useMap(k) {
   const T = THEMES[k]; scene.background.set(T.sky); scene.fog.color.set(T.fog); HEMI.color.set(T.hemi); HEMI.groundColor.set(T.hemiG); sun.color.set(T.sun);
   POST.U.uWarm.value = T.warm ?? 1; POST.U.uSat.value = T.sat ?? 1.12;
   POST.clouds = Q.has('noclouds') ? 0 : k === 'kavir' ? 0.6 : k === 'barf' ? 0.85 : 1;   // سایه‌ی ابر: کویر کم‌ابر
+  stepsTheme(Q.has('nosteps') ? '' : k); dustTint(k === 'barf' ? '#f4f8ff' : k === 'kavir' ? '#e4c690' : '#efe2c8', k === 'barf' ? 1.25 : 1);   // رد پا روی برف و شن
 }
 const mapOf = seed => MAPS[(seed >>> 3) % MAPS.length];
 useMap(Q.get("map") || "bagh");
@@ -746,6 +748,7 @@ function frame(now) {
       if (v.bar) updBar(v, u, dt);
       if (v.spark) v.spark.rotation.y += dt * 2;
       if (v.hitT > 0 || v.hk) { v.hitT = Math.max(0, v.hitT - dt); const k = v.hitT / 0.14; v.hk = k > 0; v.body.scale.set(v.bs.x * (1 + 0.14 * k), v.bs.y * (1 - 0.12 * k), v.bs.z * (1 + 0.14 * k)); }
+      if (v.runS && stepsOn() && sp * dt < 2) { const sc = Math.max(0.6, Math.min(1.7, v.h / 1.9)) * (v.boss ? 1.25 : 1); v.stD = (v.stD || 0) + sp * dt; if (v.stD > 0.6 * sc) { v.stD = 0; v.stL = !v.stL; if (nearMe(r.position, 26)) footstep(r.position.x, r.position.z, r.rotation.y, sc, v.stL); } }
       if (v.hero && v.runS && (v.dustT -= dt) <= 0) { v.dustT = 0.18 + Math.random() * 0.08; dust(r.position.x, r.position.z); }
     }
     for (let i = DEAD.length - 1; i >= 0; i--) { const v = DEAD[i]; v.dead -= dt; if (v.mixer) v.mixer.update(dt); if (v.dead < 0.5) v.root.position.y -= dt * 1.2; if (v.dead <= 0) { dropView(v); DEAD.splice(i, 1); } }
@@ -780,7 +783,7 @@ function frame(now) {
     for (let i = FLY.length - 1; i >= 0; i--) { const f = FLY[i]; f.t += dt / 0.25; const t = Math.min(1, f.t); f.m.position.set(f.from.x + (f.pl.x - f.from.x) * t, f.from.y + Math.sin(t * Math.PI) * 1.4 + t * 0.6, f.from.z + (f.pl.z - f.from.z) * t); f.m.scale.setScalar(t < 0.3 ? 1 + t : 1.3 - (t - 0.3) * 1.2); if (t >= 1) { scene.remove(f.m); FLY.splice(i, 1); if (f.mine) bump(f.gem ? 'gems' : 'coins'); if (nearMe(f.m.position, 14)) burst(f.m.position.x, f.m.position.y, f.m.position.z, f.gem ? '#d6a6ff' : '#ffd35a', f.gem ? 12 : 5, 2); } }
     for (const J of JR) if (J && J.pop > 0) { J.pop += dt * 2.2; const k = Math.min(1, J.pop), e = 1 + Math.sin(k * Math.PI) * 0.25; J.m.scale.set(1.25 * k * e, 1.25 * k * (2 - e), 1.25 * k * e); if (k >= 1) { J.pop = 0; J.m.scale.setScalar(1.25); } }
     for (let i = FX.length - 1; i >= 0; i--) { const f = FX[i]; f.t += dt; const t = Math.min(1, f.t / f.dur); f.up(t); if (t >= 1) { scene.remove(f.m); FX.splice(i, 1); } }
-    const PX = renderer.domElement.height / (2 * Math.tan(camera.fov * Math.PI / 360)); world.userData.tick?.(now / 1000, PX); updateFX(dt, PX); updateVFX(dt);
+    const PX = renderer.domElement.height / (2 * Math.tan(camera.fov * Math.PI / 360)); world.userData.tick?.(now / 1000, PX); updateFX(dt, PX); updateVFX(dt); updateSteps(dt);
     // دوربین دنبال رهبر گروه
     const me = sim.players[MEI]; let gx = 0, gz = 0, gn = 0; for (const id of me.units) { const v = VIEW.get(id); if (v) { gx += v.root.position.x; gz += v.root.position.z; gn++; } }
     { const sp = RULES.speed || 5.4, lv = Math.min(1, Math.hypot(me.lvx || 0, me.lvz || 0) / sp); const lx = (me.lvx || 0), lz = (me.lvz || 0), ln = Math.hypot(lx, lz) || 1; camLead.lerp(tmpV.set(lx / ln * lv, 0, lz / ln * lv), damp(1.8, dt)); }   // نگاه به جلوی مسیر بر پایه‌ی سرعت واقعی (نه دسته)، نرم
@@ -875,7 +878,7 @@ function stageFrame(dt, now) {
   const k = STG.sk, por = innerWidth < innerHeight, d = (por ? 7.4 : 6.2) + k * 5.5 + (nm ? (por ? (nm > 2 ? 3.6 : 2.4) : 1.0) : 0), sw = Math.sin(STG.t * 0.25) * 0.6;   // پنجره‌ی پایین باز: قهرمان بالای صفحه
   camera.position.set(STG.pos.x + sw, (por ? 3.0 : 2.4) + k * 1.6, STG.pos.z + d); camera.lookAt(STG.pos.x, (por ? 1.05 : 1.5) - k * (por ? 3.0 : 1.2), STG.pos.z);
   placeSun(STG.pos.x, STG.pos.z - 2);
-  const PX = renderer.domElement.height / (2 * Math.tan(camera.fov * Math.PI / 360)); world.userData.tick?.(now / 1000, PX); updateFX(dt, PX); updateVFX(dt);
+  const PX = renderer.domElement.height / (2 * Math.tan(camera.fov * Math.PI / 360)); world.userData.tick?.(now / 1000, PX); updateFX(dt, PX); updateVFX(dt); updateSteps(dt);
   if (world.userData.focus) world.userData.focus.set(0, 0, -999);
   camera.updateMatrixWorld();
   for (const m of STG.mates) { if (!m.v) continue; const [sx, sy, ok] = toScreen(m.x, m.v.h + 0.75, m.z); m.el.style.transform = `translate(${sx}px,${sy}px) translate(-50%,-100%)`; m.el.style.visibility = ok && k < 0.5 ? 'visible' : 'hidden'; }
@@ -948,7 +951,7 @@ function podFrame(dt, now) {
   const por = innerWidth < innerHeight, sw = Math.sin(POD.t * 0.3) * 0.4;
   camera.position.set(P0.x + sw, por ? 4.4 : 2.8, P0.z + (por ? 12.5 : 7.6)); camera.lookAt(P0.x, por ? -0.55 : 0.9, P0.z);
   placeSun(P0.x, P0.z - 2);
-  const PX = renderer.domElement.height / (2 * Math.tan(camera.fov * Math.PI / 360)); world.userData.tick?.(now / 1000, PX); updateFX(dt, PX); updateVFX(dt);
+  const PX = renderer.domElement.height / (2 * Math.tan(camera.fov * Math.PI / 360)); world.userData.tick?.(now / 1000, PX); updateFX(dt, PX); updateVFX(dt); updateSteps(dt);
   if (world.userData.focus) world.userData.focus.set(0, 0, -999);
   camera.updateMatrixWorld();
   for (const m of POD.list) { const [sx, sy, ok] = toScreen(m.x, m.y + m.v.h * 0.82 + 0.25, m.z); m.el.style.transform = `translate(${sx}px,${sy}px) translate(-50%,-100%)`; m.el.style.visibility = ok && m.landed ? 'visible' : 'hidden'; }
